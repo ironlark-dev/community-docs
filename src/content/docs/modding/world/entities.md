@@ -179,9 +179,9 @@ async fn address(door: &Entity) {
 
 An id also routes nothing. A press or a touch reaches the mod that **declared** the
 archetype either way; the id only makes the event say which instance it was about.
-Nothing checks an id's spelling, so keep to the declared-name charset — lowercase ASCII
-letters and digits with single `-` between words, per segment — or the id cannot be spelled where names are
-declared.
+An id is names joined by `/` or `:`, each spelled as a declared name is: lowercase
+ASCII letters and digits, with single `-` between words. `set_id` refuses any other
+spelling, so every id can also be written where names are declared.
 
 A handle is not permission either. Whether a call through it is allowed is decided from
 the entity itself, at every use — which is why handles never cross mods, and mods that
