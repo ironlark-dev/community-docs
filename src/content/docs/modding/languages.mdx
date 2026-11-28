@@ -60,7 +60,7 @@ use it, and every code example on this site is written against it:
 
 ```toml
 [dependencies]
-ironlark = "0.1"
+ironlark = "0.2"
 ```
 
 Building a component needs the `wasm32-wasip2` target:
@@ -97,6 +97,7 @@ declarations from the compiled schema without running any code.
 The pieces are the same ones Rust uses: the contract (`host.wit`, shipped with
 the engine), a bindings generator for your language that targets the component
 model and can emit async exports, and output named `<mod>_server.wasm` or
-`<mod>_client.wasm` beside the manifest. The generator is where you will find
+`<mod>_client.wasm` beside the manifest, with each `-` of the mod name written
+as `_`. The generator is where you will find
 out whether your toolchain is ready — and if it is, that is worth reporting,
 because it moves a row of the table above.

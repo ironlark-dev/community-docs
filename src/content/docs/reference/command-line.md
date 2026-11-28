@@ -1,7 +1,7 @@
 ---
 kind: reference
 area: reference
-title: "Command line"
+title: "Game command line"
 description: "Every flag the game takes, and what you must pass when you start it yourself instead of through the launcher."
 sidebar:
   order: 10

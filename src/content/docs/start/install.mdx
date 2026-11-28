@@ -87,19 +87,9 @@ credentials, and hands the game a session — the game itself never sees your pa
 **To play with people:** [Run a server](/start/run-a-server/). There is no port to
 forward and no server to rent; you host from the game.
 
-**To build something:** [Your first mod](/modding/first-mod/). You will also need a
-Rust toolchain with the `wasm32-wasip2` target:
-
-```sh
-rustup target add wasm32-wasip2
-```
-
-and the SDK, one line in your mod's `Cargo.toml`:
-
-```toml
-[dependencies]
-ironlark = "0.1"
-```
+**To build something:** install [the command-line tool](/start/cli/), then
+follow [Your first mod](/modding/first-mod/). The tool creates a mod with every
+file in place, builds it, and checks it.
 
 The host loads WebAssembly components and does not care what language wrote them, but
 Rust is the only toolchain this has been done in — [Choosing a

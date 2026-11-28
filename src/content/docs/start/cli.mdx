@@ -1,0 +1,212 @@
+---
+title: "The command-line tool"
+description: "Install ironlark-cli, the tool that creates, builds and checks mods, and keep it current."
+kind: how-to
+area: start
+sidebar:
+  order: 2
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+`ironlark-cli` is the Ironlark command-line tool. It creates a mod with every
+file in the right place, builds it into the components the game loads, and
+checks it before you ship it. It is one file with nothing else to install, and
+it updates itself.
+
+Every command is written the same way: what you act on, then what to do with it.
+
+```sh
+ironlark-cli mod create you:greeter
+ironlark-cli mod build
+ironlark-cli self update
+```
+
+The full list of commands, flags and files is in
+[the ironlark-cli reference](/reference/cli/).
+
+## Install it
+
+Releases are published on
+[GitHub](https://github.com/ironlark-dev/ironlark-cli/releases/latest), one
+archive per platform. Each archive holds the program, its licence and its
+readme.
+
+| Your machine | The archive to download |
+|---|---|
+| Windows | `ironlark-cli-<version>-x86_64-pc-windows-msvc.zip` |
+| Windows on ARM | `ironlark-cli-<version>-aarch64-pc-windows-msvc.zip` |
+| Linux | `ironlark-cli-<version>-x86_64-unknown-linux-musl.tar.gz` |
+| Linux on ARM | `ironlark-cli-<version>-aarch64-unknown-linux-musl.tar.gz` |
+| macOS, Apple silicon | `ironlark-cli-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `ironlark-cli-<version>-x86_64-apple-darwin.tar.gz` |
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+
+<Steps>
+
+1. Download the `.zip` for your machine from the latest release.
+
+2. Extract it, and move `ironlark-cli.exe` to a folder of its own, for
+   example `%LOCALAPPDATA%\Programs\ironlark-cli`.
+
+3. Add that folder to your `Path`: open **Edit environment variables for your
+   account** from the Start menu, select `Path`, choose **Edit**, then **New**,
+   and paste the folder.
+
+4. Open a new terminal and check it answers:
+
+   ```powershell
+   ironlark-cli --version
+   ```
+
+</Steps>
+
+The Windows build needs nothing else installed, not even the Visual C++
+runtime.
+
+  </TabItem>
+  <TabItem label="Linux">
+
+<Steps>
+
+1. Download the `.tar.gz` for your machine from the latest release.
+
+2. Unpack it and put the program on your `PATH`:
+
+   ```sh
+   tar -xzf ironlark-cli-*-x86_64-unknown-linux-musl.tar.gz
+   mkdir -p ~/.local/bin
+   install -m 0755 ironlark-cli-*-x86_64-unknown-linux-musl/ironlark-cli ~/.local/bin/
+   ```
+
+   On ARM, the same with `aarch64` in place of `x86_64`.
+
+3. Check it answers:
+
+   ```sh
+   ironlark-cli --version
+   ```
+
+   ```text
+   ironlark-cli 0.1.0
+   ```
+
+</Steps>
+
+The Linux build is fully static: it depends on no system library and runs on
+any distribution.
+
+  </TabItem>
+  <TabItem label="macOS">
+
+<Steps>
+
+1. Download the `.tar.gz` for your Mac from the latest release.
+
+2. Unpack it and put the program on your `PATH`:
+
+   ```sh
+   tar -xzf ironlark-cli-*-apple-darwin.tar.gz
+   mkdir -p ~/.local/bin
+   install -m 0755 ironlark-cli-*-apple-darwin/ironlark-cli ~/.local/bin/
+   ```
+
+3. Clear the download mark, so macOS runs it:
+
+   ```sh
+   xattr -d com.apple.quarantine ~/.local/bin/ironlark-cli
+   ```
+
+4. Check it answers:
+
+   ```sh
+   ironlark-cli --version
+   ```
+
+</Steps>
+
+  </TabItem>
+</Tabs>
+
+<Aside type="caution" title="A warning on the first run">
+The program is not code-signed yet. On Windows, SmartScreen asks you to
+confirm the first run of a downloaded copy; on macOS, the `xattr` step above
+is what lets it start.
+</Aside>
+
+## Check the download
+
+Every release also carries `SHA256SUMS` and `B3SUMS`: the checksum of every
+file in it. Download `SHA256SUMS` next to your archive and check the line for
+your archive, in that folder:
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+
+```powershell
+Get-FileHash ironlark-cli-*-windows-msvc.zip
+```
+
+The hash it prints must equal the line for the same file in `SHA256SUMS`.
+
+  </TabItem>
+  <TabItem label="Linux">
+
+```sh
+grep x86_64-unknown-linux-musl.tar.gz SHA256SUMS | sha256sum --check
+```
+
+```text
+ironlark-cli-0.1.0-x86_64-unknown-linux-musl.tar.gz: OK
+```
+
+  </TabItem>
+  <TabItem label="macOS">
+
+```sh
+grep apple-darwin.tar.gz SHA256SUMS | shasum -a 256 --check
+```
+
+  </TabItem>
+</Tabs>
+
+With [`b3sum`](https://github.com/BLAKE3-team/BLAKE3) installed, the same
+check against `B3SUMS` is the same line with `b3sum --check`.
+
+## Building mods needs Rust
+
+Creating a mod needs nothing else. Building and checking one compiles Rust, so
+those two commands need a Rust toolchain from [rustup](https://rustup.rs),
+with the WebAssembly target mods compile to and the formatter and linter
+`mod check` runs:
+
+```sh
+rustup target add wasm32-wasip2
+rustup component add rustfmt clippy
+```
+
+When something is missing, the tool says which of these lines to run.
+
+## Keep it current
+
+```sh
+ironlark-cli self update
+```
+
+This downloads the newest release for your platform and replaces the copy you
+ran. The new file is used only when its checksum matches the release and it
+starts; otherwise your current copy stays. When you already have the newest
+release, it says so:
+
+```text
+ironlark-cli 0.1.0 is the newest release
+```
+
+Once a day, a command run in a terminal also mentions a newer release when
+there is one. To turn that off, set `check = false` under `[update]` in
+[the configuration](/reference/cli/#configuration).
+
+A copy installed by a package manager is never replaced: update it the way it
+was installed.

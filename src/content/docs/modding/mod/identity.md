@@ -59,8 +59,9 @@ The kinds are `signal`, `archetype`, `request`, `hook`, `sound` and `entity` —
 and which file declares it. `entity` is the one kind never declared: an
 instance gets its id at runtime, from the mod that owns it.
 
-Author and mod names are lowercase `a-z`, digits and `-`, starting with a
-letter or a digit. An uppercase letter is rejected rather than folded, because
+Author and mod names are lowercase `a-z` and digits, starting with a letter or
+a digit, with single `-` between words: `door-lock` is a name, `door-` and
+`door--lock` are not. An uppercase letter is rejected rather than folded, because
 folding would collapse two directories a filesystem keeps apart into one id.
 
 **A manifest never declares its own name.** It cannot: a name a mod writes
