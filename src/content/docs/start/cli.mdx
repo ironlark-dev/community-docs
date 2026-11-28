@@ -1,6 +1,6 @@
 ---
 title: "The command-line tool"
-description: "Install ironlark-cli, the tool that creates, builds and checks mods, and keep it current."
+description: "Install ironlark-cli, the tool that creates, builds and checks mods, turn on completion in your shell, and keep it current."
 kind: how-to
 area: start
 sidebar:
@@ -11,8 +11,7 @@ import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
 `ironlark-cli` is the Ironlark command-line tool. It creates a mod with every
 file in the right place, builds it into the components the game loads, and
-checks it before you ship it. It is one file with nothing else to install, and
-it updates itself.
+checks it before you ship it. It is one file with nothing else to install.
 
 Every command is written the same way: what you act on, then what to do with it.
 
@@ -22,15 +21,40 @@ ironlark-cli mod build
 ironlark-cli self update
 ```
 
-The full list of commands, flags and files is in
-[the ironlark-cli reference](/reference/cli/).
+`ironlark-cli --help` lists the commands, and every `--help` ends with a link
+to that command in [the ironlark-cli reference](/reference/cli/).
 
 ## Install it
 
-Releases are published on
-[GitHub](https://github.com/ironlark-dev/ironlark-cli/releases/latest), one
-archive per platform. Each archive holds the program, its licence and its
-readme.
+On Linux, a package also sets up completion in your shell and the manual pages.
+Download the one for your system from the
+[latest release](https://github.com/ironlark-dev/ironlark-cli/releases/latest)
+(on ARM, the `arm64` or `aarch64` one) and install it:
+
+| System | Command |
+|---|---|
+| Debian, Ubuntu | `sudo apt install ./ironlark-cli_<version>_amd64.deb` |
+| Fedora, openSUSE | `sudo dnf install ./ironlark-cli-<version>-1.x86_64.rpm` |
+| Alpine | `sudo apk add --allow-untrusted ./ironlark-cli_<version>_x86_64.apk` |
+| Arch Linux | `sudo pacman -U ./ironlark-cli-<version>-1-x86_64.pkg.tar.zst` |
+
+These packages come from the release page, not a repository, so a newer version
+is installed the same way.
+
+With Nix (flakes enabled), on Linux or macOS, the flake in the tool's
+repository builds it, with completion and manual pages:
+
+```sh
+nix profile install github:ironlark-dev/ironlark-cli
+```
+
+On Windows, on macOS without Nix, and on any other system, install it by hand.
+
+## Install it by hand
+
+Download the archive for your machine from the
+[latest release](https://github.com/ironlark-dev/ironlark-cli/releases/latest).
+Each archive holds the program, its licence and its readme.
 
 | Your machine | The archive to download |
 |---|---|
@@ -41,6 +65,9 @@ readme.
 | macOS, Apple silicon | `ironlark-cli-<version>-aarch64-apple-darwin.tar.gz` |
 | macOS, Intel | `ironlark-cli-<version>-x86_64-apple-darwin.tar.gz` |
 
+Put it exactly where the steps below say: a copy there updates itself with
+`ironlark-cli self update`, and a copy anywhere else does not.
+
 <Tabs syncKey="os">
   <TabItem label="Windows">
 
@@ -48,8 +75,8 @@ readme.
 
 1. Download the `.zip` for your machine from the latest release.
 
-2. Extract it, and move `ironlark-cli.exe` to a folder of its own, for
-   example `%LOCALAPPDATA%\Programs\ironlark-cli`.
+2. Extract it, and move `ironlark-cli.exe` into
+   `%LOCALAPPDATA%\Programs\ironlark-cli`, creating that folder.
 
 3. Add that folder to your `Path`: open **Edit environment variables for your
    account** from the Start menu, select `Path`, choose **Edit**, then **New**,
@@ -73,7 +100,7 @@ runtime.
 
 1. Download the `.tar.gz` for your machine from the latest release.
 
-2. Unpack it and put the program on your `PATH`:
+2. Unpack it and put the program in `~/.local/bin`:
 
    ```sh
    tar -xzf ironlark-cli-*-x86_64-unknown-linux-musl.tar.gz
@@ -89,10 +116,6 @@ runtime.
    ironlark-cli --version
    ```
 
-   ```text
-   ironlark-cli 0.1.0
-   ```
-
 </Steps>
 
 The Linux build is fully static: it depends on no system library and runs on
@@ -105,7 +128,7 @@ any distribution.
 
 1. Download the `.tar.gz` for your Mac from the latest release.
 
-2. Unpack it and put the program on your `PATH`:
+2. Unpack it and put the program in `~/.local/bin`:
 
    ```sh
    tar -xzf ironlark-cli-*-apple-darwin.tar.gz
@@ -136,7 +159,7 @@ confirm the first run of a downloaded copy; on macOS, the `xattr` step above
 is what lets it start.
 </Aside>
 
-## Check the download
+### Check the download
 
 Every release also carries `SHA256SUMS` and `B3SUMS`: the checksum of every
 file in it. Download `SHA256SUMS` next to your archive and check the line for
@@ -158,10 +181,6 @@ The hash it prints must equal the line for the same file in `SHA256SUMS`.
 grep x86_64-unknown-linux-musl.tar.gz SHA256SUMS | sha256sum --check
 ```
 
-```text
-ironlark-cli-0.1.0-x86_64-unknown-linux-musl.tar.gz: OK
-```
-
   </TabItem>
   <TabItem label="macOS">
 
@@ -174,6 +193,72 @@ grep apple-darwin.tar.gz SHA256SUMS | shasum -a 256 --check
 
 With [`b3sum`](https://github.com/BLAKE3-team/BLAKE3) installed, the same
 check against `B3SUMS` is the same line with `b3sum --check`.
+
+## Complete commands in your shell
+
+With completion on, Tab completes commands, options and their values:
+`ironlark-cli mod cr` becomes `ironlark-cli mod create`, and
+`--realms` offers `server`, `client` and `server,client`.
+
+The Linux packages and Nix turn it on for bash, zsh and fish when they install. Otherwise, and for PowerShell, run the line for your shell
+once; every shell you start after it completes.
+
+<Tabs>
+  <TabItem label="PowerShell">
+
+```powershell
+if (!(Test-Path $PROFILE)) { New-Item -Force $PROFILE | Out-Null }; Add-Content $PROFILE 'ironlark-cli self completion powershell | Out-String | Invoke-Expression'
+```
+
+Windows PowerShell 5.1 runs no profile until you allow it, once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+  </TabItem>
+  <TabItem label="bash">
+
+```sh
+echo 'eval "$(ironlark-cli self completion bash)"' >> ~/.bashrc
+```
+
+  </TabItem>
+  <TabItem label="zsh">
+
+```sh
+echo 'eval "$(ironlark-cli self completion zsh)"' >> ~/.zshrc
+```
+
+  </TabItem>
+  <TabItem label="fish">
+
+```fish
+mkdir -p ~/.config/fish/completions; echo 'ironlark-cli self completion fish | source' > ~/.config/fish/completions/ironlark-cli.fish
+```
+
+  </TabItem>
+  <TabItem label="elvish">
+
+```sh
+mkdir -p ~/.config/elvish; echo 'eval (ironlark-cli self completion elvish | slurp)' >> ~/.config/elvish/rc.elv
+```
+
+  </TabItem>
+</Tabs>
+
+`ironlark-cli self completion --help` prints the same lines.
+
+## Read the manual
+
+Every command has a manual page. The Linux packages and Nix install them. For a
+copy you put in place by hand, on Linux or macOS, write them where `man` looks:
+
+```sh
+ironlark-cli self manual ~/.local/share/man/man1
+man ironlark-cli
+man ironlark-cli-mod-create
+```
 
 ## Building mods needs Rust
 
@@ -191,6 +276,11 @@ When something is missing, the tool says which of these lines to run.
 
 ## Keep it current
 
+A copy from a Linux package updates with the newer package from the release
+page; a copy from Nix, the way you installed it.
+
+A copy you put in place by hand updates itself:
+
 ```sh
 ironlark-cli self update
 ```
@@ -201,12 +291,14 @@ starts; otherwise your current copy stays. When you already have the newest
 release, it says so:
 
 ```text
-ironlark-cli 0.1.0 is the newest release
+ironlark-cli <version> is the newest release
 ```
 
-Once a day, a command run in a terminal also mentions a newer release when
-there is one. To turn that off, set `check = false` under `[update]` in
-[the configuration](/reference/cli/#configuration).
+It replaces only the copy at `~/.local/bin/ironlark-cli`, or on Windows at
+`%LOCALAPPDATA%\Programs\ironlark-cli\ironlark-cli.exe`. Any other copy is left
+alone, and the message says how to update it, so nothing another tool
+installed is ever overwritten.
 
-A copy installed by a package manager is never replaced: update it the way it
-was installed.
+Once a day, a command run in a terminal from that copy also mentions a newer
+release when there is one. To turn that off, set `check = false` under
+`[update]` in [the configuration](/reference/cli/#configuration).
