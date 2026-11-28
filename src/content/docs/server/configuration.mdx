@@ -1,6 +1,6 @@
 ---
 title: "Configuration"
-description: "One file, config/server.toml, decides what an instance runs: the session's mods, gamemode and map, the content root, grants, limits, audio, and per-mod settings."
+description: "One file, config/server.toml, decides what an instance runs: the session's mods, gamemode and map, the content root, grants, limits, and per-mod settings."
 kind: how-to
 area: server
 sidebar:
@@ -39,18 +39,6 @@ over = "owner:*"
 
 [limits]
 memory_mb = 256
-
-[audio]
-enabled = true
-muted_mods = ["acme:janitor"]
-device = "pipewire"
-
-[audio.gain]
-effects = 1.0
-environment = 1.0
-music = 0.8
-interface = 1.0
-voice = 1.0
 
 [mods."ironlark:echo"]
 disabled-hooks = ["echo"]
@@ -137,34 +125,13 @@ no shipped mod can instantiate under it.
 Like `[grants]`, this section is read only by the host; nothing here is ever handed
 to a mod.
 
-## `[audio]`
+## Sound and other player settings
 
-The one section that belongs to whoever is sitting at this machine rather than to
-the deployment. The host decides what is offered; what is heard is decided here. A
-headless build reads the same file without complaint, so an operator's file is never
-refused over a section the server will not use.
-
-| Key | Type | Meaning |
-|---|---|---|
-| `enabled` | boolean | Whether mod sound is played at all. Absent means yes. |
-| `muted_mods` | list of ids | Mods whose sound this machine drops, each `author:mod`. |
-| `device` | string | The output to play through. Absent takes the machine's default. |
-
-`[audio.gain]` carries one multiplier per bus — `effects`, `environment`, `music`,
-`interface`, `voice` — each between `0.0` and `2.0`, absent meaning `1.0`. A value
-outside that range refuses to start and names the key.
-
-Turning `enabled` off, or a bus's gain to zero, is the guarantee. Muting a mod by
-name is a convenience: two mods that cooperate can play each other's sounds and get
-around it, which is why the bus and global controls exist above it.
-
-`device` is the escape hatch, and you should not normally need it. The game prefers
-a sound server that is already running; failing that it takes the machine's default,
-and failing that every other output in turn. It logs the one it took either way.
-`default` is the one value that is not an output — it asks for whatever the game
-would have chosen on its own, which is how this key is undone without deleting it.
-On Linux, [where this matters most](/start/linux/), the log is also where the names
-you could write instead appear.
+Sound, mouse and screen settings belong to whoever sits at a machine, not to the
+deployment, so they are not in this file: each player sets them in the game's
+Escape menu, which keeps them in [their own settings file](/reference/settings/).
+A `server.toml` that still carries an `[audio]` section refuses to start and says
+where the section went.
 
 ## `[mods."author:mod"]`
 

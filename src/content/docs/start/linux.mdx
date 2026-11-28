@@ -50,27 +50,26 @@ where you want to choose yourself.
 
 ## Choose the output yourself
 
-In `config/server.toml` beside the game:
+Press Escape in a session, open **Sound**, and pick the card under **Device**. The
+game switches to it at once and remembers it. **System default** goes back to the
+game's own choice.
+
+The menu offers one entry per sound card. ALSA lists each card again under every
+channel layout and plugin, and the sound server is what **System default** already
+plays through, so those are left out.
+
+The choice is kept as `device` under `[audio]` in your
+[settings file](/reference/settings/), so it can be written there by hand too:
 
 ```toml
 [audio]
-device = "pipewire"
+device = "default:CARD=iD14"
 ```
 
-Either name works: the system's own name for an output, or the name a person reads.
-
-`default` is the one value that is not an output. It asks for whatever the game would
-have chosen on its own, which is how a setting is undone without editing the key away:
-
-```toml
-[audio]
-device = "default"
-```
-
-<Aside type="caution" title="A pinned output is not followed">
-A device you name is the one the game keeps. Unplug it and the game does not move to
-another; the sound server does that for you only while the game is playing through the
-server rather than through a card you named.
+<Aside type="caution" title="A chosen output is not followed">
+A device you choose is the one the game keeps. Unplug it and the game does not move to
+another; the sound server does that for you only while the game plays through
+**System default**.
 </Aside>
 
 ## See what you could have named
@@ -84,6 +83,8 @@ grep 'no output of this' logs/game.log
 The names are the ones ALSA publishes, so `aplay -L` shows the same set.
 
 ## Turn game sound off
+
+In your [settings file](/reference/settings/):
 
 ```toml
 [audio]
