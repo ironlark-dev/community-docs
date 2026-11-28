@@ -17,7 +17,9 @@ ironlark-cli [OPTIONS] <COMMAND>
 
 A command is what you act on, then what to do with it: `mod create`,
 `mod build`, `self update`. `ironlark-cli <command> --help` prints the same
-facts as this page, for that one command.
+facts as this page, for that one command, and ends with a link to its section
+here. `man ironlark-cli-<command>`, as in `man ironlark-cli-mod-build`, does
+the same once the [manual pages](#self-manual) are installed.
 
 ## Options every command takes
 
@@ -79,6 +81,9 @@ the configuration. When it is done, the terminal shows:
      ├─ Cargo.toml
      └─ src/
         └─ lib.rs
+
+  next, inside you/greeter: ironlark-cli mod build
+  a walkthrough: https://docs.ironlark.net/modding/first-mod/
 ```
 
 It writes all the files or none, and refuses before writing anything when:
@@ -143,21 +148,80 @@ ironlark-cli self update
 Replaces the running copy with the newest release for your platform, from
 [GitHub](https://github.com/ironlark-dev/ironlark-cli/releases):
 
-1. Finds the newest release. Already on it, it stops:
-   `ironlark-cli 0.1.0 is the newest release`.
-2. At a terminal, asks before it changes anything.
-3. Downloads the program and the release's `B3SUMS`, and refuses a download
-   whose BLAKE3 checksum does not match.
-4. Swaps the new copy in, runs it once, and puts the old copy back if it does
-   not start.
+1. Refuses, before anything else, a copy anywhere but
+   `~/.local/bin/ironlark-cli`, or on Windows
+   `%LOCALAPPDATA%\Programs\ironlark-cli\ironlark-cli.exe`, where
+   [the install guide](/start/cli/#install-it-by-hand) puts a copy by hand. A
+   link sitting there counts as the copy it points to.
+2. Refuses a copy another user owns, as when run with `sudo`.
+3. Finds the newest release. Already on it, it stops:
+   `ironlark-cli <version> is the newest release`.
+4. At a terminal, asks before it changes anything.
+5. Downloads the program and the release's `B3SUMS`, and refuses a download
+   whose BLAKE3 checksum does not match, or a release with no build for your
+   platform.
+6. Swaps the new copy in, runs it once, and puts the old copy back if it does
+   not start. If even that fails, the message names where the old copy is kept.
 
-It refuses to replace a copy a package manager owns: one under `/usr`, `/opt`,
-`/bin`, `/sbin`, `/nix/store`, `/snap` or `Program Files`, or in a directory it
-cannot write. Update that copy the way it was installed.
+A refused copy is never touched, and the refusal says how to update it:
 
-Once a day, any command run at a terminal also checks for a newer release and
-mentions it after its own output. `check = false` under `[update]` turns that
-off.
+| Where the copy is | What it says to run |
+|---|---|
+| Homebrew | `brew upgrade ironlark-cli` |
+| Scoop | `scoop update ironlark-cli` |
+| winget | `winget upgrade Ironlark.IronlarkCli` |
+| Nix | update the flake or profile that holds it |
+| cargo, mise | update it with that tool |
+| `/usr`, `/opt` and the other system directories | the package manager that installed it, or the newer package from the release page |
+| anywhere else | move it to the place above, or replace it by hand |
+
+Once a day, any command run at a terminal from the copy `self update` would
+replace also checks for a newer release and mentions it after its own output.
+`check = false` under `[update]` turns that off.
+
+## self completion
+
+```text
+ironlark-cli self completion <SHELL>
+```
+
+Prints the script that makes a shell complete commands, options and their
+values, for `bash`, `zsh`, `fish`, `powershell` or `elvish`. The script asks
+the program for the candidates on every Tab, so it always matches the
+installed version. The zsh script works both from `~/.zshrc` and from a
+completion directory such as `site-functions`.
+
+The Linux packages and Nix install it for bash, zsh and fish. To turn it on
+yourself, run the line for your shell once:
+
+| Shell | Line |
+|---|---|
+| bash | `echo 'eval "$(ironlark-cli self completion bash)"' >> ~/.bashrc` |
+| zsh | `echo 'eval "$(ironlark-cli self completion zsh)"' >> ~/.zshrc` |
+| fish | `mkdir -p ~/.config/fish/completions; echo 'ironlark-cli self completion fish \| source' > ~/.config/fish/completions/ironlark-cli.fish` |
+| PowerShell | `if (!(Test-Path $PROFILE)) { New-Item -Force $PROFILE \| Out-Null }; Add-Content $PROFILE 'ironlark-cli self completion powershell \| Out-String \| Invoke-Expression'` |
+| elvish | `mkdir -p ~/.config/elvish; echo 'eval (ironlark-cli self completion elvish \| slurp)' >> ~/.config/elvish/rc.elv` |
+
+Windows PowerShell 5.1 runs no profile until `Set-ExecutionPolicy -Scope
+CurrentUser RemoteSigned` allows it.
+
+## self manual
+
+```text
+ironlark-cli self manual <DIR>
+```
+
+Writes a manual page for every command into `DIR`, creating it when missing,
+and prints the path of each: `ironlark-cli.1`, `ironlark-cli-mod-build.1` and
+so on. On Linux and macOS, `man` finds pages in `~/.local/share/man/man1` when
+`~/.local/bin` is on your `PATH`:
+
+```sh
+ironlark-cli self manual ~/.local/share/man/man1
+man ironlark-cli-mod-build
+```
+
+The Linux packages and Nix install the pages themselves.
 
 ## config show
 
@@ -220,7 +284,8 @@ refused, so a misspelt key cannot be silently ignored.
 
 ## Files it writes
 
-Besides the mods you create and build, the tool writes two files:
+Besides the mods you create and build, and the manual pages `self manual`
+writes where you name, the tool writes two files:
 
 - the configuration, only when you agree to remember an author;
 - `ironlark/cli-update.toml` in your cache directory (`%LOCALAPPDATA%` on
