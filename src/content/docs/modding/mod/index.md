@@ -44,7 +44,8 @@ no assets. The pieces:
 
 The components are build output, produced by
 `cargo build --release --target wasm32-wasip2` and named
-`<mod>_server.wasm` / `<mod>_client.wasm` (see
+`<mod>_server.wasm` / `<mod>_client.wasm`, with each `-` of the mod name
+written as `_`, the way cargo names its output (see
 [Realms and lifecycle](/modding/lifecycle/)). During development the host also
 accepts them straight from the crate's `target/` directory, so a plain build
 needs no copy step — and warns if a staged copy is shadowing a newer build

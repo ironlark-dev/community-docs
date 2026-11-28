@@ -180,7 +180,7 @@ async fn address(door: &Entity) {
 An id also routes nothing. A press or a touch reaches the mod that **declared** the
 archetype either way; the id only makes the event say which instance it was about.
 Nothing checks an id's spelling, so keep to the declared-name charset — lowercase ASCII
-letters, digits and `-` per segment — or the id cannot be spelled where names are
+letters and digits with single `-` between words, per segment — or the id cannot be spelled where names are
 declared.
 
 A handle is not permission either. Whether a call through it is allowed is decided from
