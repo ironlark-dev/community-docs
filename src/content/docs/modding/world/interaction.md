@@ -19,9 +19,13 @@ verb.
 An archetype is pressable only if its manifest says so:
 
 ```toml
+[[declares.model]]
+id = "button"
+file.path = "button.glb"
+
 [[declares.archetype]]
 id = "button"
-scene = "button.glb"
+model = "button"
 replication = "dynamic"
 interact = true
 

@@ -1,6 +1,6 @@
 ---
 title: "Dependencies"
-description: "The [needs] table: version ranges, how the load order is derived from them, and packs — the mod kind that is only pins."
+description: "The [[needs]] blocks: version ranges, how the load order is derived from them, and packs — the mod kind that is only pins."
 kind: reference
 area: modding
 sidebar:
@@ -13,13 +13,14 @@ this one works with. The bundled `ironlark:watchman`, which reads a fact the
 gamemode publishes, is the live example:
 
 ```toml
-[needs]
-"ironlark:freeroam" = "^0.1"
+[[needs]]
+mod = "ironlark:freeroam"
+version = "^0.1"
 ```
 
 ## Ranges
 
-The value is a semver requirement, matched against the `[mod] version` the
+The `version` is a semver requirement, matched against the `[mod] version` the
 installed copy of that mod states:
 
 | Written | Accepts |
@@ -30,14 +31,14 @@ installed copy of that mod states:
 
 An install holds **one version per mod id**, so there is nothing to solve: a
 range either matches the installed version or the session refuses to start,
-naming both the requirement and what is actually installed. A key that is not
-an `author:mod` id, or a value that is not a requirement, refuses the manifest
+naming both the requirement and what is actually installed. A `mod` that is not
+an `author:mod` id, or a `version` that is not a requirement, refuses the manifest
 itself — and a mod that needs its own id refuses too.
 
 ## Enabling and load order
 
 Enabling a mod enables its needs: the session's set is the **closure** over
-`[needs]` of what the server asked for, so an operator lists what they want
+`[[needs]]` of what the server asked for, so an operator lists what they want
 and never its plumbing. See [Choosing mods](/server/enabled-mods/).
 
 The load order — and with it `init` order, the same on every peer — is derived
@@ -64,9 +65,13 @@ author who ships and tests several mods as one product:
 version = "2.3.0"
 kind = "pack"
 
-[needs]
-"ullanar:ak12" = "=1.4.1"
-"ullanar:ak12-maps" = "=0.3.0"
+[[needs]]
+mod = "username:ak12"
+version = "=1.4.1"
+
+[[needs]]
+mod = "username:ak12-maps"
+version = "=0.3.0"
 ```
 
 Two rules, both enforced at the manifest:

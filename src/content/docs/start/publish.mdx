@@ -1,0 +1,216 @@
+---
+title: "Publish a mod"
+description: "Send a built mod to the platform with ironlark-cli, read what its checks say, and publish from a pipeline with a token."
+kind: how-to
+area: start
+sidebar:
+  order: 6
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Publishing sends the files of a built mod to the platform, which checks them and
+keeps the version for good. You need [the command-line tool](/start/cli/), an
+account on the platform, and a mod that `ironlark-cli mod build` has built.
+
+## Publish from your machine
+
+<Steps>
+
+1. [Sign in](/start/account/), with `platform` set in the tool's configuration.
+   The tool asks for your email and password at the terminal and keeps the
+   session on your machine.
+
+   ```sh
+   ironlark-cli account signin
+   ```
+
+2. [Claim the handle](/start/author/) your mods are published under, once per
+   account. A handle follows the rule of a mod's name, 3 to 32 characters.
+
+   ```sh
+   ironlark-cli author create mirren
+   ```
+
+3. In the folder of the mod, send it:
+
+   ```sh
+   ironlark-cli mod publish
+   ```
+
+   If the version has adult content, give its type of content:
+
+   ```sh
+   ironlark-cli mod publish --content-kind adult
+   ```
+
+</Steps>
+
+## Types of content
+
+The platform keeps a list of types of content. At this time the list has one
+type, `adult`. Give `--content-kind` one time for each type that the version
+contains. For a version without such content, do not give it.
+
+An account gets a version only when it accepts each type of the version. A new
+account accepts no type. Refer to [Your account](/start/account/#adult-content).
+
+The platform does not accept a type that is not on its list. The tool shows
+this line, and below it the message of the platform with the types of the
+list:
+
+```text
+error: the platform does not know that content kind; use one of the kinds it names below
+```
+
+The newest version of the mod can have a type that the new version does not
+give. Then the platform does not accept the new version. The tool shows this
+line, and below it the message of the platform with the types:
+
+```text
+error: the newest version of this mod has a content kind, named below, that this version leaves out; give it again with `--content-kind <kind>`, or publish with `--without-content-kind <kind>` when this version does not have it
+```
+
+If the new version has that content, give the type again:
+
+```sh
+ironlark-cli mod publish --content-kind adult
+```
+
+If the new version does not have that content, tell the platform:
+
+```sh
+ironlark-cli mod publish --without-content-kind adult
+```
+
+The types of a version do not change after the platform accepts it.
+
+The mod is published under your handle, by the name of its folder, at the
+`[mod] version` written in its `mod.toml`. The folder above it is not read.
+Progress goes to standard error, and the verdict, one line, to standard output:
+
+```text
+4 files, 341.3 KB; sending 4 files, 341.3 KB (0 already stored)
+not sent: .cargo/ (1 file), .gitignore, Cargo.lock, Cargo.toml, README.md,
+  client/ (6 files), protocol.proto, server/ (6 files), target/ (2,118 files)
+checking
+storing
+accepted mirren:echo@0.1.0
+```
+
+A version is published once and never replaced. To publish a change, raise
+`version` in `mod.toml` and publish again; files the platform already holds
+are not sent a second time.
+
+## What is sent
+
+Only the kinds of file the game loads. The tool asks the platform for them
+before it reads the folder:
+
+- `mod.toml`, `map.toml`, `protocol.pb` and the `.wasm` code files, at the top
+  of the mod;
+- models, `.glb` and `.vrm`, and sounds, `.wav` and `.ogg`, anywhere in it.
+
+Everything else stays on your machine and is listed after `not sent:`: sources,
+build output, links and names that are not UTF-8.
+
+<Aside type="caution" title="Paths every system can write">
+A file that is sent must have a path every player's system writes to one file
+of its own: printable ASCII, none of `< > : " \ | ? *`, no part ending with a
+space or a `.`, no name Windows keeps for itself such as `aux` or `nul`, and no
+two paths that differ only in letter case. The tool refuses such a file before
+anything is sent and names it.
+</Aside>
+
+## What the platform checks
+
+More than `mod check` can. Every byte is compared with the hash it was listed
+with. Each code file must be a valid component that imports only what the
+contract offers, exports its realm's interface, and starts within the memory
+and table limits. `mod.toml` must carry the version being published, and every
+need must name a mod and a version range.
+
+A refused version prints each reason, two spaces in, and the verdict:
+
+```text
+checking
+error: the platform's checks refused it
+  broken_server.wasm: a core module, not a component; build it with the SDK
+refused mirren:broken@0.1.1
+```
+
+## When a publish is cut short
+
+An upload stays open for a while after a send stops. Running
+`mod publish` again with the same files and the same credential sends only
+what did not arrive; another credential is refused while that upload is open. To end it instead, for the
+mod in the current folder, or for any version from anywhere:
+
+```sh
+ironlark-cli upload cancel
+ironlark-cli upload cancel mirren:echo@0.1.2
+```
+
+## Stopping and restarting an offering
+
+Signed in to an account (a token may only publish and fetch), the author stops
+offering a version, and offers it again:
+
+```sh
+ironlark-cli mod stop-offering mirren:echo@0.1.2
+```
+
+```text
+a fetch without a number now takes 0.1.1
+stopped offering mirren:echo@0.1.2
+```
+
+```sh
+ironlark-cli mod offer mirren:echo@0.1.2
+```
+
+```text
+a fetch without a number now takes 0.1.2
+offered mirren:echo@0.1.2
+```
+
+A version its author stopped offering is still fetched by its number, so a
+folder or a server that names it keeps working; only a fetch without a number
+passes it by. Staff can withdraw a version, which nobody can fetch then,
+whatever its offering, and withhold a file, which withdraws every version that
+lists it. Every run ends with one line on standard output, and the line agrees
+with the exit code. A refusal prints `error:` and its reason on standard error
+and `nothing changed` on standard output. When no answer comes, or the platform
+fails without saying what happened, the tool cannot know whether the act
+happened: it prints `unfinished <mod_id>@<version>`, exits 3, and says on
+standard error to run the same command again, where a refusal that it is
+already so means it did.
+
+| Exit code | Line on stdout | Meaning |
+|---|---|---|
+| 0 | `offered <mod_id>@<version>`, `stopped offering <mod_id>@<version>` | done |
+| 1 | `nothing changed` | the version is already as asked, is not your author's, or your author was ended by staff; or a rule you can fix, named on stderr |
+| 2 | `unfinished <mod_id>@<version>` | the tool failed |
+| 3 | `retry <mod_id>@<version>` | the platform said not now: a limit, or a service it needs that did not answer; nothing happened, so run it again later |
+| 3 | `unfinished <mod_id>@<version>` | no answer came, or the platform failed without saying what happened; a retry may succeed |
+
+## Publish from a pipeline
+
+A pipeline does not sign in. Make [a token](/start/tokens/) once, store it as
+the pipeline's secret, and set it as `IRONLARK_AUTHOR_TOKEN` where
+`mod publish` runs:
+
+```sh
+ironlark-cli token create --label ci
+```
+
+The token is printed once. Once the mod's id and version are known, every run
+ends with exactly one line on standard output, and it agrees with the exit
+code: `accepted` with `0`; `refused` with `1`, by the checks or by something the
+author fixes, named on standard error; `retry` with `3` when the platform said
+not now and nothing happened, so the same command is run again later;
+`unfinished` with `2`, a fault of the tool, and with `3` when no answer came, so
+it may or may not have happened and standard error says how to find out first. `ironlark-cli mod files` prints the hash of the
+file list a publish would send, for a pipeline to compare with a published
+version's, and sends nothing.
+[The ironlark-cli reference](/reference/cli/#mod-publish) lists every case.

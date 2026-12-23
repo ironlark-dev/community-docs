@@ -2,7 +2,7 @@
 kind: reference
 area: reference
 title: "resolve"
-description: "Names resolve once to compact ids at init: signals, requests, sounds, components, field paths, and enabled mods."
+description: "Names resolve once to compact ids at init: signals, requests, sounds, animations, components, field paths, and enabled mods."
 sidebar:
   order: 40
 ---
@@ -55,6 +55,18 @@ sound: func(name: string) -> result<sound-id, error>;
 
 The compact id of a declared sound, for [audio](/reference/audio/). Refuses a
 name no enabled mod declares.
+
+## `animation`
+
+```wit
+animation: func(name: string) -> result<animation-id, error>;
+```
+
+The compact id of a model's animation, for
+[entity.play-animation](/reference/entity/#play-animation). A mod's own is the
+path `<model>/<animation>` its model block names; another mod's is written in
+full, `author:mod/animation/<model>/<animation>`. Refuses a name no enabled
+mod's model block names.
 
 ## `component`
 

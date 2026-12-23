@@ -14,6 +14,11 @@ A thing a mod publishes that can exist in the world — a prop, a zone, a pressa
 pedestal. Declared in `mod.toml` as a glTF scene or a host-built shape — see
 [Archetypes](/modding/mod/archetypes/).
 
+## Baseline mods
+
+The mods a game release names and every session runs. The launcher lists them under
+Always on — see [Mods in the launcher](/start/mods/).
+
 ## Body
 
 An entity a player is currently driving. It is not a type: control is something an
@@ -45,7 +50,7 @@ Everything in the world is one. Mods create, find and change entities; see
 
 ## Gamemode
 
-An ordinary mod that the server designates as the session's baseline rule layer.
+An ordinary mod that the server designates as the rule layer every session runs.
 Exactly one runs per session, and the engine has no gamemode concept beyond that one
 slot — see [Configuration](/server/configuration/).
 
@@ -104,7 +109,7 @@ What other players see you called. It belongs to your account and the server sta
 
 ## Needs
 
-A mod's `[needs]` table: the mods it must run with, each with the version range it
+A mod's `[[needs]]` blocks: the mods it must run with, each with the version range it
 works with. The host pulls them in and derives the load order — see
 [Dependencies](/modding/mod/dependencies/).
 

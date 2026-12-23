@@ -157,6 +157,66 @@ Every id is two segments, `author:mod`. Three things worth knowing now:
 Full detail: [Configuration](/server/configuration/) and
 [Enabled mods](/server/enabled-mods/).
 
+## Fetch mods into a content folder
+
+A content folder replaces the content that came with the install, so it must
+hold everything a session needs: the gamemode and the map (`ironlark:freeroam`
+and `ironlark:badgrass`), every mod they need, and the mods you add. Fetch them
+with [the command-line tool](/start/cli/), signed in or with
+`IRONLARK_AUTHOR_TOKEN` set, and start the game on the folder with `--content`:
+
+```sh
+ironlark-cli mod fetch ironlark:freeroam ironlark:badgrass ironlark:std ironlark:action-adventure mirren:echo --content /srv/content
+```
+
+```text
+ironlark:freeroam: taking 0.1.0
+ironlark:badgrass: taking 1.0.0
+ironlark:std: taking 0.1.0
+ironlark:action-adventure: taking 0.1.0
+mirren:echo: taking 0.1.4
+fetching 31 files, 24.6 MB (0 already here)
+5 mods in place (5 placed now)
+```
+
+A need the folder does not meet is named, with the command that fetches it;
+run it before starting the server:
+
+```text
+mirren:echo needs ironlark:std ^0.1, which is not in this folder; fetch it too: ironlark-cli mod fetch ironlark:std --content /srv/content
+```
+
+A run that finds every file already in the cache prints no `fetching` line.
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+
+```powershell
+.\ironlark-game.exe --content D:\srv\content -c <core server> -i <sign-in server> -s <signalling websocket> `
+  --become-host --map ironlark:badgrass
+```
+
+  </TabItem>
+  <TabItem label="Linux">
+
+```sh
+./ironlark-game --content /srv/content -c <core server> -i <sign-in server> -s <signalling websocket> \
+  --become-host --map ironlark:badgrass
+```
+
+  </TabItem>
+</Tabs>
+
+An id without a version takes the version the folder already holds, else the
+newest version its author offers; `@<version>` takes exactly that version, and
+naming one is how a placed mod moves to another version: `mirren:echo@0.1.6`. Every file is proven
+against its hash before it reaches the folder, mods are laid out beside
+`workshop/` and moved in whole, and `placed-mods.toml` in the folder names each
+version taken, for a start script to read. The tool exits `0` only when every
+mod asked for is in place; a script that starts the server after it never
+starts on a mixed set. Every case is in
+[the ironlark-cli reference](/reference/cli/#mod-fetch).
+
 ## Next
 
 - [Enabled mods](/server/enabled-mods/) — what runs, in what order, and what every player must have

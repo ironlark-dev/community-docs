@@ -18,7 +18,7 @@ workshop/
       mod.toml              # the manifest: version, declarations, hooks
       protocol.proto        # what it announces, declared on the payload types
       protocol.pb           # the compiled schema the host reads
-      button.glb            # an archetype's scene
+      button.glb            # a model's file
       press.wav             # a declared sound
       buttons_server.wasm   # the built server half
       server/               # that half's source, a Rust crate
@@ -39,7 +39,10 @@ no assets. The pieces:
 - [Archetypes](/modding/mod/archetypes/) — publishing something that can exist
   in the world, and the flags that make it pressable, touchable or
   walk-through.
-- [Dependencies](/modding/mod/dependencies/) — `[needs]`, version ranges, and
+- [Walking bodies](/modding/mod/walking-bodies/) — the `ground` group that
+  makes the engine walk a body, and the held keys and states that change how
+  fast it goes and how tall it stands.
+- [Dependencies](/modding/mod/dependencies/) — `[[needs]]`, version ranges, and
   how the load order is derived from them.
 
 The components are build output, produced by

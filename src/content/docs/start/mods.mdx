@@ -1,0 +1,112 @@
+---
+title: "Mods in the launcher"
+description: "Add a mod by its id, switch it on and off, update and remove it, host with it, and keep the cache it fills within a limit."
+kind: how-to
+area: start
+state: not-built
+sidebar:
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+The launcher's **Mods** screen holds your own mods. The baseline mods, the ones every
+session needs, are listed apart under **Always on**, with their versions: the game release
+names them, the launcher fetches them after you sign in, and they cannot be switched off,
+replaced or removed.
+
+## Add a mod
+
+Type its id, `author:name`, or `author:name@version` for one version, and press
+**Add**. Without a version you get the newest one its author offers. The mod is fetched,
+placed in your mods folder and switched on, and the line under the field says what
+happened: `Added mirren:echo@0.1.2`, or why nothing was added.
+
+A mod can need other mods. The launcher never adds them for you: the card says
+`needs <mod> <range>; add it` while a need is not on, and the game is not started until
+it is.
+
+## Switch, update, remove
+
+Each card shows the mod's version, a switch and **Remove**. When the screen opens, and
+once a minute while it stays open, the launcher checks every mod:
+
+- `<version> offered` and **Update** when a newer version is there;
+- `can no longer be fetched` when the version was taken down; it stays on this machine,
+  but it cannot be switched on again once off;
+- `This mod has adult content. Your account does not allow adult content.` when the
+  version has adult content and your account does not accept it. For a different type
+  of content, the text is different. Refer to [Adult content](#adult-content).
+
+**Remove** takes the mod out of your mods folder and turns it off.
+
+## Your mods folder
+
+The mods folder is a folder of your own; each mod is a folder named after its id:
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">`%APPDATA%\ironlark-launcher\mods\workshop\<author>\<name>\`</TabItem>
+  <TabItem label="Linux">`~/.local/share/ironlark-launcher/mods/workshop/<author>/<name>/`</TabItem>
+</Tabs>
+
+A mod folder you put there yourself shows `added by hand`. The launcher checks it, but
+never updates or removes it: to remove it, delete its folder. A folder whose `mod.toml`
+does not read gets a card that says so.
+
+## Host with your mods
+
+**Host** prepares the game with the baseline and every mod that is on, fetches what this
+machine lacks (with **Cancel** while it prepares and fetches), starts the game, and tidies
+up after it exits. A start that cannot go ahead says why under the button.
+
+## Join a host
+
+To join, enter the host ID: the host copies theirs with **Copy ID** in their launcher.
+Joining runs what the host runs, not the mods switched on here: the launcher fetches the
+host's mods, asks first when they are large, and takes a mod that cannot be fetched from
+your mods folder when it holds exactly that version.
+
+Without a connection, **Host** still works when everything the start needs is already on
+this machine. Adding, updating and the checks need a connection.
+
+## Adult content
+
+A mod version can contain a type of content, for example adult content. Your account
+accepts a list of types. A new account accepts no type. The launcher gets a version only
+when your account accepts each of its types.
+
+When your account does not accept a type of a mod, the launcher does not add the mod, turn
+it on, or start with it. For adult content, it shows this text:
+
+```text
+This mod has adult content. Your account does not allow adult content.
+```
+
+For a different type, it shows this text:
+
+```text
+This mod has content that your account does not allow.
+```
+
+The launcher has no control for the types. Only the command-line tool can change them:
+
+```sh
+ironlark-cli account state-age
+ironlark-cli account allow-content-kind adult
+```
+
+The list is on your account, thus it applies on each machine. Refer to
+[Your account](/start/account/#adult-content).
+
+## The cache
+
+Everything the launcher fetches, the game and mods alike, is kept once in its cache.
+**Mod cache** in Settings shows the mod files that can be removed against a limit, 10 GiB
+unless you enter another whole number of GiB. When they are over the limit, the mods used
+least recently are removed first; the game, the baseline mods and the mods in your mods
+folder are kept and not counted.
+
+<Aside type="tip">
+The first game update after a launcher update can be slower: it checks every cached game
+file once.
+</Aside>

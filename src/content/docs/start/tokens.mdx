@@ -1,0 +1,112 @@
+---
+title: "Tokens for pipelines"
+description: "Make a token that acts for your author, so a pipeline can publish mods with ironlark-cli without signing in; list and delete tokens."
+kind: how-to
+area: start
+sidebar:
+  order: 5
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+A pipeline cannot type a password. It acts for your author with a token instead:
+a secret the platform makes for you, which `ironlark-cli` presents when
+`IRONLARK_AUTHOR_TOKEN` is set. A token publishes mods and cancels uploads; it
+cannot make or delete tokens or claim a handle, which take a signed-in account.
+
+## Make a token
+
+<Steps>
+
+1. [Sign in](/start/account/) with an account that holds
+   [an author](/start/author/):
+
+   ```sh
+   ironlark-cli account signin
+   ```
+
+2. Make a token with a label you will recognise: lowercase letters, digits and
+   `-`, at most 40 characters.
+
+   ```sh
+   ironlark-cli token create --label ci
+   ```
+
+   The token alone goes to standard output, `ilk_author_mirren_` and 64 hex
+   digits, and standard error says when it ends:
+
+   ```text
+   token ci ends <time>; it is shown once, so keep it now
+   ```
+
+3. Store it at once as a secret of your pipeline. It is never shown again.
+
+</Steps>
+
+<Aside type="caution" title="Shown once">
+The platform keeps only what checks a token, not the token itself. A token you
+did not keep cannot be read back: delete it and make another.
+</Aside>
+
+## Use it
+
+Where the pipeline runs the tool, set `IRONLARK_AUTHOR_TOKEN` to the token. Every
+command that acts for an author presents it instead of a session:
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+
+```powershell
+$env:IRONLARK_AUTHOR_TOKEN = "<the token>"
+ironlark-cli account show
+```
+
+  </TabItem>
+  <TabItem label="Linux">
+
+```sh
+export IRONLARK_AUTHOR_TOKEN='<the token>'
+ironlark-cli account show
+```
+
+  </TabItem>
+</Tabs>
+
+```text
+author   mirren
+token    ci, ends <time>
+```
+
+The tool also needs `platform` in its configuration, as in
+[Sign in to the platform](/start/account/). Then
+[`mod publish`](/start/publish/) publishes under the token's author. When the
+platform no longer accepts the token, the refusal says why; a token that ended
+or passed its end adds `make a new token with ironlark-cli token create`.
+
+## List and delete tokens
+
+Signed in, list your live tokens: label, last four characters, when it was made,
+when it ends, and the day it was last used.
+
+```sh
+ironlark-cli token list
+```
+
+```text
+LABEL  LAST FOUR  MADE    ENDS    LAST USED
+ci     a3f9       <time>  <time>  never
+```
+
+With no live token, the table has only its headings and standard error says
+`no live tokens`.
+
+Delete a token by its label; any call that presents it is refused from then on,
+and an upload it opened that is not yet being checked is refused with it.
+
+```sh
+ironlark-cli token delete ci
+```
+
+```text
+token ci deleted
+```

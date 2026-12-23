@@ -42,7 +42,8 @@ A mod has two kinds of hooks, and the difference decides what you can switch:
   [enabled](/server/enabled-mods/) at all.
 
 `disabled-hooks` therefore takes the names a mod declares itself, never the engine's
-words. You write the hook's name and nothing else — not which half of the mod
+words. You write the hook's `id` as the manifest spells it, with hyphens
+(`switch-model`), and nothing else — not which half of the mod
 carries it. The setting is offered to both halves, and only a name neither declares
 is a mistake.
 

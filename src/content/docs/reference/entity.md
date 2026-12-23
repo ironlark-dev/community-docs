@@ -2,7 +2,7 @@
 kind: reference
 area: reference
 title: "entity"
-description: "Server-realm entity verbs: spawn and despawn, control and release, component reads and writes, ids and lookup."
+description: "Server-realm entity verbs: spawn and despawn, control and release, component reads and writes, ids and lookup, animations played on a body."
 sidebar:
   order: 100
 ---
@@ -48,8 +48,11 @@ choose.
 control: async func(player: session-id, entity: borrow<handle>) -> result<_, error>;
 ```
 
-Binds a participant's camera and input to a body. An already-possessed body is
-released first. Gamemode-only: any other caller is refused.
+Binds a participant's camera and input to a body. An already-controlled body
+is released first, and the participant leaves whatever they controlled before,
+so a participant controls at most one body and a body has at most one
+controller. Binding a participant to the body they already control does
+nothing. Gamemode-only: any other caller is refused.
 
 ## `release`
 
@@ -57,7 +60,11 @@ released first. Gamemode-only: any other caller is refused.
 release: async func(entity: borrow<handle>) -> result<_, error>;
 ```
 
-The inverse of `control`, likewise the gamemode's alone.
+The inverse of `control`, likewise the gamemode's alone. Release ends control
+and nothing else: the entity stays, and every row any mod wrote on it stays as
+written. Releasing a body nobody controls does nothing. Every change of
+control, from either verb, reaches
+[on-control-changed](/reference/server-api/#on-control-changed).
 
 ## `despawn`
 
@@ -66,7 +73,7 @@ despawn: async func(entity: handle) -> result<_, error>;
 ```
 
 Consumes the handle: the entity is gone and the handle is spent, even on
-refusal. Only the spawner may despawn.
+refusal. Only the spawner may despawn. A controlled entity is released first.
 
 ## `set-component`
 
@@ -155,6 +162,32 @@ The controller → body relation for the participant whose event is being
 handled; what the handle permits is checked at each use. The same answer the
 [player resource's `body`](/reference/player/#body) gives, for when you hold a
 session id rather than the resource.
+
+## `play-animation`
+
+```wit
+enum at-end { finish, loop, stay }
+play-animation: async func(entity: borrow<handle>, animation: animation-id, at-end: at-end) -> result<_, error>;
+```
+
+Plays an animation on a body for every participant and every later joiner,
+replacing what the caller already plays there; the newest play on a body
+shows, and each fades in and out over 0.2 s. `finish` leaves at the
+animation's end and whatever was under it shows again, `loop` repeats, `stay`
+holds the last frame until stopped. Refuses an id the session does not carry,
+a body that shows no animated model, and an animation whose bones differ from
+the body's by name; a different model on the same skeleton plays. Reach is
+the [ownership rule's](/modding/world/ownership/).
+
+## `stop-animation`
+
+```wit
+stop-animation: async func(entity: borrow<handle>) -> result<_, error>;
+```
+
+Stops what the caller plays on a body, fading it out for every participant. A
+body the caller plays nothing on is left as it is. Reach is the
+[ownership rule's](/modding/world/ownership/).
 
 ## Related
 

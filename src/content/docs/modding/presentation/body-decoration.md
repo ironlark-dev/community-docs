@@ -1,6 +1,6 @@
 ---
 title: Decorating player bodies
-description: Put a line of text over every player's head from an ordinary mod — declare the label row under body-rows and write it; the row answers to its writer and vanishes with the mod.
+description: Put a line of text over every player's head from an ordinary mod — declare the label row under body-permissions and write it; the row answers to its writer and vanishes with the mod.
 kind: how-to
 area: modding
 sidebar:
@@ -18,8 +18,8 @@ about ninety lines; every fence below is its real source.
 
 ```toml
 # mod.toml
-[declares]
-body-rows = ["label"]
+[mod]
+body-permissions = ["label"]
 ```
 
 The declaration is the capability and enabling the mod is the appointment:
@@ -85,22 +85,24 @@ anything, so the steady state costs nothing.
 — `set_label` is a typed shortcut over the same write — so everything about
 rows, values and refusals there applies here.
 
-## Nothing outlives its reason
+## What ends a row
 
-- A player who leaves takes their body, and the label despawns with it.
-- `Entity::release` on a body resets the rows claimed on it, because after
-  release nothing has the reach to update or clear them.
+- A player who leaves is released from their body. A body the host spawned
+  for them is despawned, and the label goes with it. A body a mod spawned
+  stays until that mod despawns it, and so does the label.
+- `Entity::release` on a body leaves every row on it as written. The rows
+  are back in your reach when somebody controls that body again, and they
+  go when the body is despawned.
 - Disabling your mod erases every row it held, on every peer.
 
-So there is no cleanup verb to call and nothing to leak: hold the bookkeeping
-(who is pending, who is labeled), drop entries on leave, and the world state
-takes care of itself. The shipped mod's `on_leave` is exactly two `retain`
-calls.
+So there is no cleanup verb to call: hold the bookkeeping (who is pending,
+who is labeled), drop entries on leave, and the world state takes care of
+itself. The shipped mod's `on_leave` is exactly two `retain` calls.
 
 ## What decoration can never do
 
 A decoration row is a statement observers see about a player — never a way to
-read them, pose them, possess them or despawn them. Whatever you declare,
-those stay behind the ownership gate, permanently; possession belongs to the
+read them, pose them, control them or despawn them. Whatever you declare,
+those stay behind the ownership gate, permanently; control belongs to the
 gamemode alone. The wider permission model an operator sees is on
 [grants](/server/grants/).

@@ -18,9 +18,9 @@ handler that quietly does nothing. There are exactly six kinds.
 |---|---|---|---|
 | `signal` | an announcement to whoever subscribed | `protocol.proto`: a message carrying `option (ironlark.signal)` | `author:mod/signal/<name>` |
 | `request` | an awaited ask, answered by the mod's server half | `protocol.proto`: an `rpc` inside `service Server` | `author:mod/request/<name>` |
-| `archetype` | a recipe for an entity — a scene or a shape, plus flags | `mod.toml`: `[[declares.archetype]]` | `author:mod/archetype/<id>` |
-| `hook` | an input entry point of the mod's own, bindable by the player | `mod.toml`: an object in `[declares.client]` `hooks` | `author:mod/hook/<name>` |
-| `sound` | a shipped audio file | `mod.toml`: `sounds = [...]`, the file beside it | `author:mod/sound/<name>` |
+| `archetype` | a recipe for an entity — a model or a shape, plus flags | `mod.toml`: `[[declares.archetype]]` | `author:mod/archetype/<id>` |
+| `hook` | an input entry point of the mod's own, bindable by the player | `mod.toml`: a record in `[declares.client]` `input-hooks` | `author:mod/hook/<name>` |
+| `sound` | a shipped audio file | `mod.toml`: `[[declares.sound]]`, the file beside it | `author:mod/sound/<name>` |
 | `entity` | one live instance in the world | never declared — given at runtime with `set_id` | `author:mod/entity/<id>` |
 
 Two files split the work by what a name carries. A name with a **payload
@@ -40,8 +40,8 @@ body `player/<session>`, and a `/` in the id is how a family is scanned
 A schema name is written `CamelCase` and declared in its manifest spelling:
 the message `Pressed` declares the signal `pressed`, and `SwapLivery` would
 declare `swap-livery`. Manifest names are already in that spelling —
-lowercase, digits and hyphens. Hook names are code identifiers instead
-(underscores, no hyphens), because each one is the handler's own name.
+lowercase, digits and hyphens. A hook's `id` is written the same way; its
+handler is the same name with underscores.
 
 ## Your own names are bare; the host writes the id
 
@@ -83,5 +83,5 @@ A borrowed name is checked like an owned one: a name nobody enabled declares
 is refused where it is used, naming the missing mod — never a handler that
 quietly does nothing. The bundled `freeroam` leans on that deliberately, so a
 baseline-only install still starts; everyone else states the owner in
-[`[needs]`](/modding/mod/dependencies/), which makes the owner's presence and
+[`[[needs]]`](/modding/mod/dependencies/), which makes the owner's presence and
 version something the session enforces before anything loads.

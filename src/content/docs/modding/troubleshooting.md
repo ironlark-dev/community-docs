@@ -71,7 +71,7 @@ name and says where each declaration went:
 - `methods` — a request is an `rpc` inside `service Server` in the mod's
   `protocol.proto`.
 - `actions` — an input is a hook of the mod's own,
-  `{ name = "...", default-bindings = [...] }` under `[declares.client]`.
+  a record in `input-hooks` under `[declares.client]`.
 
 See [The protocol schema](/modding/mod/protocol-schema/) and
 [the manifest reference](/modding/mod/manifest/).

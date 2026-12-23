@@ -30,9 +30,10 @@ Anything not on this page is not planned. What exists today and what does not is
 
 Newest first.
 
+- **Control changes reach mods** — the gamemode hears every time a player gains, loses or changes body, and who made the change → [Entities](/modding/world/entities/)
 - **The Rust SDK** — a public crate, Apache-2.0; published on crates.io, and `cargo test` runs both halves natively with no game present → [Write your first mod](/modding/first-mod/)
 - **Author input hooks** — a mod names its own hooks with default key, pad and mouse bindings, and its client half is called on the press → [Input](/modding/presentation/input/)
-- **Dependencies between mods** — a mod states `[needs]` and version ranges; the host pulls the rest in and derives the load order, and a pack pins a suite tested together → [Dependencies](/modding/mod/dependencies/)
+- **Dependencies between mods** — a mod states `[[needs]]` blocks with version ranges; the host pulls the rest in and derives the load order, and a pack pins a suite tested together → [Dependencies](/modding/mod/dependencies/)
 - **Per-mod settings** — an operator switches one mod's author hooks off in configuration → [Mod settings](/server/mod-settings/)
 - **Sound** — a mod ships a sound, declares it and plays it, on buses the listener controls → [Sound](/modding/presentation/sound/)
 - **Operator grants** — who may touch whose entities, decided in configuration rather than in code → [Grants](/server/grants/)

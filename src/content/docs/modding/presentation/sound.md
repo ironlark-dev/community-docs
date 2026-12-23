@@ -14,8 +14,9 @@ in a session and you hear everything below working.
 
 ```toml
 # mod.toml — the sound is press.wav, beside this manifest.
-[declares]
-sounds = ["press"]
+[[declares.sound]]
+id = "press"
+file.path = "press.wav"
 ```
 
 ```rust
@@ -47,9 +48,8 @@ decides the reach, and nothing else does — there is no per-player argument
 
 ## Ship the file
 
-The file sits beside `mod.toml`, named after the sound: `press` is `press.wav`
-or `press.ogg`. Wav and ogg/vorbis are the only accepted formats. The name
-obeys the same charset as everything else you declare — lowercase ASCII
+The file sits beside `mod.toml`, and the block's `file.path` names it. Wav and
+ogg/vorbis are the only accepted formats. The `id` obeys the same charset as everything else you declare — lowercase ASCII
 letters, digits and hyphens, **no underscores**. `door_open` cannot be
 declared, and a manifest that fails takes the whole mod with it, so the
 symptom is "my mod vanished" rather than "my sound is broken". Name it
@@ -83,7 +83,7 @@ These are one-shot bounds. Looping or continuous sound is not this mechanism
 
 The manifest line is the ownership statement: a sound you did not declare
 cannot be played by you. `ironlark::declares!("../mod.toml")` reads the
-manifest at build time and mints one item per sound — `sounds = ["press"]`
+manifest at build time and mints one item per sound — `id = "press"`
 becomes `protocol::sound::Press`. The item resolves its session id once, on
 first play, and reads it afterwards, so a sound on a hot path costs one
 crossing into the host for the whole session. A name you misspell in code is
