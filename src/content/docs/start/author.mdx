@@ -1,0 +1,61 @@
+---
+title: "Claim your handle"
+description: "Make your account an author on the platform with ironlark-cli: the handle every mod you publish carries."
+kind: how-to
+area: start
+sidebar:
+  order: 4
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Every mod on the platform is published under an author, and an author is a
+handle: in `mirren:echo`, `mirren` is the handle. An account holds one author,
+and a handle belongs to one account.
+
+<Steps>
+
+1. [Sign in](/start/account/) with [the command-line tool](/start/cli/):
+
+   ```sh
+   ironlark-cli account signin
+   ```
+
+2. Claim the handle:
+
+   ```sh
+   ironlark-cli author create mirren
+   ```
+
+   ```text
+   author mirren created
+   ```
+
+3. `account show` now names it:
+
+   ```sh
+   ironlark-cli account show
+   ```
+
+   ```text
+   account  Mirren <mirren@example.invalid>
+   author   mirren
+   ```
+
+</Steps>
+
+A handle follows the rule of a mod's name: lowercase ASCII letters and digits,
+starting with a letter or a digit, with single `-` between words, and 3 to 32
+characters long. `door-lock` is a handle; `door-`, `door--lock`, `Door` and
+`door_lock` are not. The tool refuses a handle outside the rule before it asks
+the platform; the platform refuses one another account holds, one it keeps for
+itself, and a second handle for an account that has one, each in its own words.
+
+<Aside type="tip" title="Your mods' folders">
+The handle is what the platform publishes under; where a mod's folder sits on
+your machine plays no part. `ironlark-cli mod create mirren:echo` still makes
+the folder `mirren/echo/`.
+</Aside>
+
+The next step is [publishing a mod](/start/publish/), from your machine or from a
+pipeline with [a token](/start/tokens/).

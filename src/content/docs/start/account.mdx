@@ -1,0 +1,159 @@
+---
+title: "Sign in to the platform"
+description: "Point ironlark-cli at the platform, sign in with your account, see who the platform takes you for, and sign out."
+kind: how-to
+area: start
+sidebar:
+  order: 3
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Publishing a mod, claiming a handle and making tokens all go through your
+account on the platform. [The command-line tool](/start/cli/) signs in once and
+keeps the session on your machine, so the commands after it need no password.
+
+## Sign in
+
+<Steps>
+
+1. Name the platform in the tool's configuration, `config.toml`: `%APPDATA%\ironlark\`
+   on Windows, `~/.config/ironlark/` on Linux, `~/Library/Application Support/ironlark/`
+   on macOS. The address is `https`, or plain `http` only on this machine.
+
+   ```toml
+   platform = "https://example.invalid"
+   ```
+
+2. Sign in. The tool says where your password goes, then asks for your email and
+   password at the terminal; the password is not shown as you type.
+
+   ```sh
+   ironlark-cli account signin
+   ```
+
+   When the platform takes the password, the tool prints one line:
+
+   ```text
+   signed in to https://example.invalid
+   ```
+
+   A wrong email or password is told as `the email or the password is wrong`.
+
+3. Check who the platform takes you for:
+
+   ```sh
+   ironlark-cli account show
+   ```
+
+   ```text
+   account  Mirren <mirren@example.invalid>
+   author   none yet; claim one with `ironlark-cli author create <handle>`
+   ```
+
+</Steps>
+
+The next step is [claiming your handle](/start/author/).
+
+## Where the session is kept
+
+The session is kept in `signin.toml`, in the same folder as `config.toml`,
+whichever file `--config` names. On Linux and macOS the file is readable by you
+alone, and a file other users can open is refused until you run the `chmod 600`
+the refusal names. Signing in again replaces the session and ends the one it
+replaced. Each platform keeps a session of its own.
+
+<Aside type="caution" title="A pipeline does not sign in">
+Signing in asks for a password at a terminal, and refuses without one. A
+pipeline acts with a token instead: see [Tokens for pipelines](/start/tokens/).
+</Aside>
+
+## Sign out
+
+```sh
+ironlark-cli account signout
+```
+
+```text
+signed out of https://example.invalid
+```
+
+The tool ends the session at the platform's identity service, then removes it
+from your machine. When the identity service does not answer, the session stays
+on your machine and the command can be run again.
+
+## Adult content
+
+A mod version can contain a type of content. The platform keeps the list of
+types. At this time the list has one type, `adult`. The author of a mod gives
+the types of each version when they send it to the platform.
+
+Your account accepts a list of types. A new account accepts no type. The
+launcher and the command-line tool get a version only when your account
+accepts each of its types. You always get the mods of your author.
+
+Only the command-line tool can change the list of your account. The launcher
+and the site have no control for it. To accept adult content, tell one time
+that you are an adult. Then add the type. Sign in before each command:
+
+```sh
+ironlark-cli account state-age
+ironlark-cli account allow-content-kind adult
+```
+
+To stop adult content again:
+
+```sh
+ironlark-cli account block-content-kind adult
+```
+
+`account state-age` writes on standard error the record that it makes: you,
+who hold the account, are an adult. The platform keeps it on the account. The
+tool has no command to remove it. It adds no type of content to the account.
+It tells you to type yes, or you give `--yes` where you cannot type. Then it
+shows `stated: adult`.
+
+`account allow-content-kind` and `account block-content-kind` show the types
+that the account accepts after the change:
+
+```text
+allows adult
+```
+
+When the account accepts no type, the line is `allows no content kind`.
+
+The type `adult` is possible only after `account state-age`. If you did not do
+that step, the tool shows this message:
+
+```text
+error: state your age first with `ironlark-cli account state-age`, then run this command again
+```
+
+The platform does not accept a type that is not on its list. Its message gives
+the types of the list. The tool shows a type that it does not know as its
+word. `account show` adds two lines:
+
+```text
+age      stated
+allows   adult
+```
+
+Each of the three commands ends with one line on standard output that agrees
+with the exit code:
+
+| Exit code | Line on standard output | Meaning |
+|---|---|---|
+| 0 | `stated: adult`, or `allows <kinds>` | The change is done. |
+| 1 | `nothing changed` | The platform did not accept the change. Standard error tells the cause. |
+| 3 | `retry account allow-content-kind adult` | The platform cannot do it at this time. Do the command again after some time. |
+| 3 | `unfinished account allow-content-kind adult` | No reply came. `ironlark-cli account show` shows the condition of the account. |
+
+If a version has a type that your account does not accept, `mod fetch` does
+not put the version in the folder. It shows the type and the command:
+
+```text
+mirren:echo@0.1.4: has the content kind adult, which this account does not allow; allow it with `ironlark-cli account allow-content-kind adult`
+```
+
+The launcher shows a sentence for the same condition. See
+[Mods in the launcher](/start/mods/).

@@ -85,7 +85,7 @@ mean is more typing and says what it does.
   for bodies to write at all. The one thing a body takes — decoration rows such as a
   label — is not a grant: the mod declares the row in its own
   [manifest](/modding/mod/manifest/), and enabling the mod is the permission.
-- **Take a player over.** Possession belongs to the session's gamemode alone; there
+- **Take a player over.** Control belongs to the session's gamemode alone; there
   is no setting for it.
 - **Rename another mod's entities.** Naming is not in the grant vocabulary, so no
   row can produce it.
@@ -109,7 +109,7 @@ the row it came from. In `logs/host.log`:
 ```
 grant: 'acme:janitor' may read,remove over owner:* (from row 1)
 grant: 'ironlark:freeroam' may read,remove over owner:* (from the gamemode role)
-grant: no grant moves, reads, names or destroys a player's body — a body takes only declared decoration rows, and possession is the gamemode's alone
+grant: no grant moves, reads, names or destroys a player's body — a body takes only declared decoration rows, and control is the gamemode's alone
 ```
 
 With no `[grants]` section at all:

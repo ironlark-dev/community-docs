@@ -9,10 +9,10 @@ sidebar:
 
 Part of the host contract in [`host.wit`](/host.wit). This is the export side
 of the server world: the twenty functions a server half implements and the
-host calls. Eight fire today — `init`, `on-join`, `on-leave`, `on-tick`,
-`on-interact`, `on-contact`, `on-request`, `on-signal` — and twelve structural
-hooks are declared but unfired, listed at the end. When each hook runs in a
-mod's life is [Lifecycle](/modding/lifecycle/).
+host calls. Nine fire today — `init`, `on-join`, `on-leave`, `on-tick`,
+`on-interact`, `on-contact`, `on-request`, `on-signal`, `on-control-changed` —
+and eleven structural hooks are declared but unfired, listed at the end. When
+each hook runs in a mod's life is [Lifecycle](/modding/lifecycle/).
 
 Exported by the server world (`server-mod`); the client half exports
 [client-api](/reference/client-api/) instead.
@@ -128,14 +128,42 @@ carries everything needed: a signal does not synchronize with the raiser's
 queued entity verbs. The source is host-stamped, unforgeable, and compares as
 one integer against [resolve.source](/reference/resolve/#source).
 
+## `on-control-changed`
+
+```wit
+on-control-changed: async func(ctx: context, player: borrow<player>, previous: option<borrow<entity-handle>>, current: option<borrow<entity-handle>>);
+```
+
+What a participant controls changed. `player` is the participant, lent for
+this call. `previous` is the entity they controlled before the change and
+`current` the one they control after it, each absent where there was nothing:
+a first bind has no `previous`, a release has no `current`, and a participant
+moved from one body to another arrives once, with both. A participant whose
+body was bound to somebody else arrives too, released, with no `current`.
+Binding a participant to the body they already control changes nothing and
+fires nothing.
+
+Who made the change is [`cause-of`](/reference/event/#cause-of) on the
+context's event: a `mod` cause is the mod whose
+[`control`](/reference/entity/#control),
+[`release`](/reference/entity/#release) or
+[`despawn`](/reference/entity/#despawn) did it, and `engine` is the host — its
+own default spawn, a participant leaving, or a stopped mod's entities going
+with it.
+
+Fires only for a server half whose manifest names `on_control_changed` in its
+hooks. The session's gamemode hears every change; the mod that made a change
+hears it as well. It is a notification: it returns nothing, the change has
+already happened, and nothing the handler does undoes it.
+
 ## The structural hook set
 
-Twelve more exports are declared in the contract and nothing fires them yet;
+Eleven more exports are declared in the contract and nothing fires them yet;
 each costs one empty function. They exist so the export set does not break
 when their mechanism lands — an export added later would be a flag day for
 every compiled mod. Their shared return is a verdict — allow, deny, or a
 reserved value-carrying case — and their real parameters are that design's
-own concern. The twelve:
+own concern. The eleven:
 
 - `on-body-created`
 - `on-body-destroyed`
@@ -146,7 +174,6 @@ own concern. The twelve:
 - `on-map-unloaded`
 - `on-session-started`
 - `on-session-ended`
-- `on-possession-changed`
 - `on-profile-swapped` — load-bearing once personas exist: per-profile mod
   state re-keys on a hot-swap
 - `body-spawn-requested` — the deferrable gate; the host holds its own

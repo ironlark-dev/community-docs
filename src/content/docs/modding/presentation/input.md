@@ -22,36 +22,39 @@ handler, both real, anchor this page.
 ```toml
 # mod.toml
 [declares.client]
-hooks = [
-    { name = "echo", default-bindings = ["key:f"] },
+input-hooks = [
+  { id = "echo", default-bindings = ["key:f"] },
 ]
 ```
 
 Engine hooks (`on_join`, `on_tick`, …) are bare names in the `hooks` list; a
-hook of your own is an object, because it has to state what invokes it. Input
-is that rule, and `default-bindings` states it:
+hook of your own is one record in `input-hooks`, because it has to
+state what invokes it. Input is that rule, and `default-bindings` states it:
 
 - **A list of controls** — `["key:f5", "pad:north"]` suggests one per device.
 - **An empty list** is legal: a hook waiting until a player binds it.
-- **The key absent altogether** is refused when the session starts — a hook
-  with no rule is one nothing could ever invoke.
+- **`default-bindings` absent altogether** is legal and means the same: a hook
+  waiting until a player binds it.
 
-The name is the handler's own Rust name — lowercase letters, digits and `_`,
-starting with a letter — because that is what dispatch is keyed by. A name
+The `id` is written with `-` between words, and the client half's handler is
+the same name with `_`: `id = "switch-model"` reaches `switch_model`, because
+that is what dispatch is keyed by. A name
 that shadows an engine hook is refused, and so is the same name declared
 twice.
 
 Only a client half can declare one. Input happens on the machine a person is
-sitting at; a server half declaring `default-bindings` is refused at session
+sitting at; a server half declaring `input-hooks` is refused at session
 start. What a server half learns about a press is whatever the client half
 chooses to ask it — see [requests](/modding/messaging/requests/).
 
 ## Write the handler
 
 The [`#[ironlark::hooks]`](/modding/mod/declarations/) attribute on the impl
-block lifts your function out beside the engine hooks. A declared hook with no
-function fails the build, and so does a function the manifest never declared —
-the attribute exists to end exactly that drift.
+block lifts your function out beside the engine hooks. A function the manifest
+never declared fails the build — the attribute exists to end exactly that
+drift. An input hook needs no function: one with none is pressed and released
+and reaches nothing, which is what a hook is for when an archetype reads it as
+a held key (see [Walking bodies](/modding/mod/walking-bodies/#held-keys-put-a-body-in-states)).
 
 ```rust
 // echo's client half, as shipped.

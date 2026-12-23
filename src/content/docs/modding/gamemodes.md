@@ -19,7 +19,7 @@ the [world verbs](/modding/world/entities/).
 The manifest states the capability:
 
 ```toml
-[declares]
+[mod]
 roles = ["gamemode"]
 
 [declares.server]
@@ -104,6 +104,10 @@ is ended by the host, because nothing left in it can give anyone a body.
   participant to a body and taking them out of one — are the gamemode's
   alone. A mod able to bind anyone to a body it owns takes that person's
   camera and input, which is not a thing content should do.
+- Hearing every change of control. A gamemode that names
+  `on_control_changed` in its hooks is told each time a participant gains,
+  loses or changes body, whoever made the change; see
+  [on-control-changed](/reference/server-api/#on-control-changed).
 - The role carries a read and a remove grant over every owner for the
   session, so a gamemode may clear the field between rounds. The full rule
   is on [ownership](/modding/world/ownership/).

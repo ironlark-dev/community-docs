@@ -57,7 +57,7 @@ id, and an entry that is not an id at all refuses the session naming the text â€
 
 ## Load order is derived, not written
 
-Each mod declares what it needs in its manifest's `[needs]` table, with a version
+Each mod declares what it needs in its manifest's `[[needs]]` blocks, with a version
 range per requirement â€” see [Dependencies](/modding/mod/dependencies/). The session
 resolves the closure over those declarations, and orders it so that **dependencies
 load before their dependents**, always.

@@ -138,8 +138,9 @@ and [spatial queries](/modding/world/spatial/) against those.
 The contract declares a set of structural hooks — an entity spawned, a map loaded, a
 body requested — each answering allow or deny. They are declared so a mod can already
 export them, and unfired: the mechanism that orders mods and acts on the verdicts
-does not exist yet, so today a mod observes other mods and does not take part in
-their decisions.
+does not exist yet. A mod is told what already happened — a join, a leave, a change of
+[control](/reference/server-api/#on-control-changed) — and does not take part in
+deciding it.
 
 **Instead:** cooperate by convention over [signals](/modding/messaging/signals/) and
 [requests](/modding/messaging/requests/), and accept that the mod that owns a

@@ -30,10 +30,10 @@ row can carry:
   reset it to the defaults, and the reset releases it. Writing the defaults
   back is the release; there is no release verb.
 - **Decoration** — a statement observers see about a body, which a mod may
-  write on any possessed player body after declaring the row under
-  `body-rows` in its manifest. Host code classifies which rows qualify, never
+  write on any controlled player body after declaring the row under
+  `body-permissions` in its manifest. Host code classifies which rows qualify, never
   config or a manifest: no row does that returns a value to the writer, that
-  the simulation, physics, possession or input systems consume, or whose
+  the simulation, physics, control or input systems consume, or whose
   default is not its inert state. A decoration row is always insertable and
   writer-scoped. See [Body decoration](/modding/presentation/body-decoration/).
 

@@ -62,6 +62,7 @@ type signal-id = u32;
 type request-id = u32;
 type hook-id = u32;
 type sound-id = u32;
+type animation-id = u32;
 type component-id = u32;
 type field-id = u32;
 type source-id = u32;

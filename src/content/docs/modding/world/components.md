@@ -178,13 +178,12 @@ it holds anything but its defaults, only the mod that wrote it may change it, ho
 much reach another mod has. Anyone with reach may still write the whole row back to its
 defaults — clearing a label is not speaking — and that release frees the row for the
 next writer. Two intents, two writes: to **hide** your label while keeping it yours,
-write `max_distance` to `0`; to **give the row up**, write the defaults back. When a
-possession ends, every claimed row on that body resets to defaults, because afterwards
-nothing has the reach to update or clear it; a disabled mod's labels are erased the same
-way.
+write `max_distance` to `0`; to **give the row up**, write the defaults back. Releasing
+a body leaves every row on it as written; despawning an entity takes its rows with it,
+and a disabled mod's labels are erased on every entity they sit on.
 
 Writing a label on a **player's body** needs one more thing this page does not confer:
-the subject event, or the `label` row declared under `body-rows` in your manifest —
+the subject event, or the `label` row declared under `body-permissions` in your manifest —
 [decorating players](/modding/presentation/body-decoration/).
 
 The engine renders labels; a mod never draws. The local player's own label is not shown

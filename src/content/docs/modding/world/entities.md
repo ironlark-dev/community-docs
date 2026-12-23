@@ -63,9 +63,15 @@ role may call them, and no configuration can delegate that. A gamemode that owns
 placement also turns the host's default spawn off first — see
 [gamemodes and roles](/modding/mod/declarations/).
 
-`release` ends control without destroying the entity. `despawn` destroys it and consumes
-the handle — and only the mod that spawned it may call that
-([why](/modding/world/ownership/)).
+`release` ends control without destroying the entity, and clears nothing on it: every
+row any mod wrote stays as written. `despawn` destroys it and consumes the handle — and
+only the mod that spawned it may call that ([why](/modding/world/ownership/)).
+
+Every change of control reaches `on_control_changed` with the participant, what they
+controlled before and what they control after. The gamemode hears every change, and
+the mod that made one hears it as well, once the hook is named in the manifest's
+`hooks` list. It is a notification, not a question: the change has already happened.
+The contract is [on-control-changed](/reference/server-api/#on-control-changed).
 
 ## Spawning: an item or a string
 
@@ -76,9 +82,13 @@ the handle — and only the mod that spawned it may call that
 is a compile error rather than a refusal in a session:
 
 ```toml
+[[declares.model]]
+id = "button"
+file.path = "button.glb"
+
 [[declares.archetype]]
 id = "button"
-scene = "button.glb"
+model = "button"
 interact = true
 ```
 
@@ -203,12 +213,12 @@ The platform states who a joining player is; the joining game never does. Names 
 separate, unauthenticated fact: `session::name_of(session_id)` answers a display name
 for showing to a human. Names are for showing, ids are for deciding.
 
-**One body at a time is the body's rule, not the participant's.** The contract says it
-on `control` itself: an already-possessed body is released first, so no two participants
-ever share one body. Nothing checks the other direction — binding a participant who
-already controls something else leaves them marked on both, and `body_of` then answers
-wrongly or not at all. A gamemode that re-bodies somebody calls `release` on the old
-body first.
+**One body per participant, one participant per body.** `control` keeps both: an
+already-controlled body is released from its participant first, and the participant
+being bound leaves whatever they controlled before. Moving somebody to a new body is
+one `control` call, and `on_control_changed` reports it once, with the old body and
+the new. Binding a participant to the body they already control does nothing and
+reports nothing.
 
 To reach the body a participant is driving: `player.body().await` from inside a handler
 that was handed the `Player`, or `body_of(session_id).await` from anywhere with a kept
@@ -218,7 +228,9 @@ everything it admits, is [the ownership page](/modding/world/ownership/).
 
 Death is a choice, not a rule: because the layers are separate, a gamemode decides what
 ends — the entity (respawn), the control link (ejected from a vehicle), or the
-connection (the player left, and clearing up after them is the gamemode's job).
+connection. When a player leaves, the host releases their body. A body the host spawned
+for them is despawned; a body a mod spawned stays, released, and is that mod's to
+despawn.
 
 ## Parts
 
