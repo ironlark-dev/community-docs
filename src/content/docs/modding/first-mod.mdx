@@ -1,261 +1,271 @@
 ---
-title: "Your first mod"
-description: "From nothing to a mod of your own: one marker standing in the world, and a greeting in the log for every joiner."
+title: "Make your first mod"
+description: "Make a mod in Rust that writes a line to the session log when a player comes into the session."
 kind: tutorial
 area: modding
 sidebar:
   order: 15
 ---
 
-import { FileTree, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-A mod is the one unit of content: a directory the engine discovers, holding a
-manifest that declares what the mod publishes and a WebAssembly component that
-runs it. See [the modding hub](/modding/) for the whole picture. This page takes
-you to a mod under your own author name that puts one marker in the world and
-greets every player who joins, in the server log.
+A mod is a folder of content that the engine loads into a session. The engine
+is the program `ironlark-game`. One machine hosts a session, and players come
+into it. On this page you make the mod `mirren:greeter`. Its server half writes
+a line to the log when a player comes into the session. The server half is the
+part of the mod that operates on the machine that hosts the session.
 
-## What you need
+## Before you start
 
-- The game, installed and able to host a session: [Install and run](/start/install/).
-- `ironlark-cli` and a Rust toolchain: [The command-line tool](/start/cli/).
+- Install the command-line tool `ironlark-cli` (refer to
+  [Install ironlark-cli](/modding/cli/)).
+- Install Rust from [rustup](https://rustup.rs). Then add
+  `wasm32-wasip2`, because a mod is WebAssembly code. Also add the two
+  components that the tool uses
+  (refer to [Rust is necessary to compile a mod](/modding/cli/#rust-is-necessary-to-compile-a-mod)):
 
-The mod on this page is called `greeter` and its author is called `you`. Put
-your own name where `you` stands; the rest works unchanged.
+  ```sh
+  rustup target add wasm32-wasip2
+  rustup component add rustfmt clippy
+  ```
 
-## Build it
+- Install `ironlark-game` with the launcher (refer to [Install Ironlark](/start/install/)).
+- Have the `Email` and the `Password` of your account.
+
+The tool uses `cargo`, the program that compiles Rust. If `cargo` does not have
+the library `ironlark` on your machine, it gets it from
+[crates.io](https://crates.io). `ironlark` is the Rust library for mods (the
+SDK).
+
+## Make the mod
 
 <Steps>
 
-1. **Create the mod.**
+1. Go to the folder where you keep your mods. Make the mod:
 
-   Content lives in your install's `assets/workshop/`, exactly two levels
-   deep: author, then mod. Go there and create the mod:
+   ```sh
+   ironlark-cli mod create mirren:greeter --realms server
+   ```
+
+   `mirren` is the author name: the name of the person who makes the mod.
+   `greeter` is the mod name. Replace `mirren` with your author name. A name
+   has only the ASCII letters `a` to `z`, the numbers `0` to `9` and `-`. A
+   name starts with a letter or a number. A name does not have `-` at the end,
+   and it does not have `--`.
+
+   The option `--realms server` makes only a server half.
+
+2. The tool shows `create mirren/greeter (y/n)`. Push the Enter key to make
+   the mod.
+
+   The tool makes the folder `mirren/greeter` in the folder of step 1 and
+   shows its files. Then it shows the next command:
+
+   ```text
+     next, inside mirren/greeter: ironlark-cli mod build
+   ```
+
+   The last line is the full path of the new folder. These are the files in
+   `mirren/greeter`:
+
+   | File | Contents |
+   |---|---|
+   | `mod.toml` | The manifest: the file that gives the version and the contents of the mod to the engine. |
+   | `Cargo.toml` | The Rust packages of the mod, and the libraries `ironlark = "0.3"` and `log = "0.4"`. |
+   | `.cargo/config.toml` | The line `target = "wasm32-wasip2"`. |
+   | `server/Cargo.toml` | The Rust package `greeter-server`. |
+   | `server/src/lib.rs` | The code of the server half. |
+
+   `mod.toml` has only the version of the mod. It is sufficient for this mod
+   (refer to [mod.toml keys](/modding/mod/manifest/)):
+
+   ```toml
+   [mod]
+   version = "0.1.0"
+   ```
+
+3. Open `mirren/greeter/server/src/lib.rs`. The tool wrote this code:
+
+   ```rust
+   //! The server half of `mirren:greeter`.
+   //!
+   //! Authority lives here: a client asks, this half decides, every peer is told.
+
+   ironlark::server::hooks!(init);
+
+   async fn init() {
+       log::info!("mirren:greeter server: loaded");
+   }
+   ```
+
+   Replace all the text of the file with this code:
+
+   ```rust
+   //! The server half of `mirren:greeter`.
+
+   use ironlark::server::prelude::*;
+
+   ironlark::server::hooks!(init, on_join);
+
+   async fn init() {
+       log::info!("mirren:greeter server: loaded");
+   }
+
+   async fn on_join(_ctx: Context, player: Player) {
+       log::info!("welcome, {} ({player})", player.name);
+   }
+   ```
+
+   | Code | Function |
+   |---|---|
+   | `use ironlark::server::prelude::*;` | Gives the types `Context` and `Player` from the SDK. |
+   | `ironlark::server::hooks!(init, on_join);` | Gives the names of the hook functions to the engine. A hook is a function that the engine starts when something occurs in the session. The engine starts only the hooks that this line names. |
+   | `async fn init()` | The engine starts it one time, when it loads the server half. |
+   | `async fn on_join(_ctx: Context, player: Player)` | The engine starts it each time a player comes into the session. |
+   | `_ctx: Context` | The data that the engine gives to each hook, but not to `init`. This code does not use it. |
+   | `player.name` | The name of the player that other players see. |
+   | `{player}` | The number of the player in the session, as `player#<n>`. |
+   | `log::info!` | Writes a line to the session log. `log` is the Rust library in `Cargo.toml`. The engine adds `mirren:greeter` to each line. |
+
+4. Go into the folder of the mod and make the server half:
+
+   ```sh
+   cd mirren/greeter
+   ironlark-cli mod build
+   ```
+
+   `cargo` shows its steps. Then the tool shows the full path of the file
+   `greeter_server.wasm`. The tool puts this file in the same folder as
+   `mod.toml`. It is the server half that the engine loads.
+
+   Do `ironlark-cli mod build` again after each change.
+
+5. Examine the mod:
+
+   ```sh
+   ironlark-cli mod check
+   ```
+
+   The command starts `cargo fmt --all --check` and `cargo clippy`. A defect
+   that one of the two commands finds stops the command. The command does not
+   change a file. When the mod has no defect, the last line is:
+
+   ```text
+   mirren:greeter is ready
+   ```
+
+</Steps>
+
+## Load the mod in a session
+
+The engine loads each mod from the folder `assets/workshop/<author>/<name>`
+in the folder of `ironlark-game`. The option `--content` replaces `assets`
+with a different folder. The launcher installs `ironlark-game` in
+`~/.ironlark` (on Windows, `%USERPROFILE%\.ironlark`), if you did not set a
+different install folder.
+
+<Steps>
+
+1. In the folder of `ironlark-game`, make the folder
+   `assets/workshop/mirren/greeter`. Put a copy of `mod.toml` and
+   `greeter_server.wasm` into it:
+
+   ```text
+   assets/
+     workshop/
+       mirren/
+         greeter/
+           mod.toml
+           greeter_server.wasm
+   ```
+
+2. Look for the file `config/server.toml` in the folder of `ironlark-game`.
+   If it has the list `mods` in the table `[session]`, add
+   `"mirren:greeter"` to the list. If the list is not there, the engine loads
+   each mod in `assets/workshop` (refer to [Set mods in server.toml](/server/enabled-mods/)).
+
+3. Start `ironlark-game` from its folder. Replace `<email>` and `<password>`
+   with the values of your account:
 
    <Tabs syncKey="os">
      <TabItem label="Windows">
 
    ```powershell
-   cd ~\.ironlark\assets\workshop
-   ironlark-cli mod create you:greeter
+   cd ~\.ironlark
+   .\ironlark-game.exe --become-host `
+     -c https://api.dev.ironlark.ywa.red `
+     -i https://auth.dev.ironlark.ywa.red `
+     -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket `
+     -e <email> -p <password>
    ```
 
      </TabItem>
      <TabItem label="Linux">
 
    ```sh
-   cd ~/.ironlark/assets/workshop
-   ironlark-cli mod create you:greeter
+   cd ~/.ironlark
+   ./ironlark-game --become-host \
+     -c https://api.dev.ironlark.ywa.red \
+     -i https://auth.dev.ironlark.ywa.red \
+     -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket \
+     -e <email> -p <password>
    ```
 
      </TabItem>
    </Tabs>
 
-   The two directory names it creates are the mod's identity, `you:greeter`.
-   A manifest cannot claim a name, because where the files sit cannot be
-   forged. Names are lowercase ASCII letters and digits, starting with a letter
-   or a digit, with single `-` between words.
+   | Option | Function |
+   |---|---|
+   | `--become-host` | Starts a session on this machine. |
+   | `-c` | The address of the platform. |
+   | `-i` | The sign-in address. The engine sends `-e` and `-p` to it. |
+   | `-s` | The address that connects the players of a session. |
+   | `-e`, `-p` | The `Email` and the `Password` of your account. |
 
-   <FileTree>
-   - workshop
-     - you/ your author name
-       - greeter/ the mod: together the two names are `you:greeter`
-         - mod.toml what the mod declares
-         - Cargo.toml one workspace for the mod's code
-         - .cargo
-           - config.toml pins the build target
-         - server
-           - Cargo.toml
-           - src
-             - lib.rs the code
-   </FileTree>
+   With no `-c`, `-i` and `-s`, the engine uses addresses on `127.0.0.1`. With
+   no `-e` and `-p`, the engine signs in with an account for tests. It is not
+   your account. Give `-e` and `-p` with your account. With no option `--map`, the
+   engine loads the default map, which is in `assets/workshop` of the folder of
+   `ironlark-game`.
 
-   Every file is already correct: the mod builds and loads as it is, with a
-   server half that logs one line when it starts. The next two steps give it
-   something to do. Run every command from here on inside `you/greeter`.
-
-2. **Declare what the mod publishes, in `mod.toml`.**
-
-   The manifest is the mod's public declaration: its version, what it puts in
-   the world, and which events it wants to hear. Replace its contents with:
-
-   ```toml
-   [mod]
-   version = "0.1.0"
-   description = "A marker in the world, and a greeting for every joiner."
-
-   [[declares.archetype]]
-   id = "marker"
-   shape = { kind = "box", size = [1.4, 2.4, 0.2] }
-   material = { color = "#26bfe6" }
-
-   [declares.server]
-   hooks = ["on_join"]
-   ```
-
-   Two declarations, and each earns its place:
-
-   - `[[declares.archetype]]` publishes a kind of thing that can exist in the
-     world. This one is a host-built `shape`: a box with a colour, so no model
-     file is needed; mesh and collider come from the same numbers. Its full name
-     is `you:greeter/archetype/marker`, and your own code spawns it by the bare
-     `marker`.
-   - `[declares.server]` lists the events your server code is woken for. A hook
-     you do not declare never fires, and the build refuses a hook function the
-     manifest does not list. `init` is the exception: it always runs, so it
-     needs no line.
-
-3. **Write the code, in `server/src/lib.rs`.**
-
-   Replace the file with:
-
-   ```rust
-   mod protocol {
-       ironlark::declares!("../mod.toml");
-   }
-
-   use ironlark::server::prelude::*;
-
-   struct Greeter;
-
-   #[ironlark::hooks("../mod.toml")]
-   impl ServerMod for Greeter {
-       async fn init() {
-           log::info!("greeter: init");
-
-           let at = SpawnPoint {
-               position: Vec3::new(0.0, 1.2, 4.0),
-               yaw: 0.0,
-           };
-           let marker = match Entity::spawn(protocol::archetype::Marker, at).await {
-               Ok(marker) => marker,
-               Err(e) => {
-                   log::error!("greeter: spawn failed: {e}");
-                   return;
-               }
-           };
-           if let Err(e) = marker.set_id("marker").await {
-               log::error!("greeter: set-id failed: {e}");
-               return;
-           }
-           log::info!("greeter: spawned the marker");
-       }
-
-       async fn on_join(_ctx: Context, player: Player) {
-           log::info!("greeter: welcome, {player}");
-       }
-   }
-
-   ironlark::export_server!(Greeter);
-   ```
-
-   Reading it top to bottom:
-
-   - `ironlark::declares!("../mod.toml")` reads your manifest while the crate
-     compiles and creates one Rust item per declared archetype:
-     `protocol::archetype::Marker` here. Spawning by a checked item instead of
-     a string means a typo is a compile error, and renaming the archetype in
-     the manifest breaks the build instead of the session. The path is relative
-     to the crate, `server/`, hence `../`.
-   - `impl ServerMod for Greeter` is the whole surface: every hook has a
-     default, so you write only the ones you want. `init` runs once when the mod
-     loads; it spawns the marker with `Entity::spawn` and gives it a lasting
-     address with `set_id`, so other mods, and a reload, can find it.
-   - `#[ironlark::hooks("../mod.toml")]` ties the code to the manifest: the
-     hooks you declared in step 2 are checked against the functions you wrote,
-     while it compiles.
-   - `on_join` receives the joiner as a `Player`. Logging `{player}` prints
-     `player#<n>`, the number this participation is addressed by. It fires
-     because step 2 declared it.
-   - `ironlark::export_server!(Greeter)` makes the type the component's server
-     half. Without it the file is a library nobody calls.
-
-4. **Build it.**
-
-   ```sh
-   ironlark-cli mod build
-   ```
-
-   It compiles the server half and places the component beside `mod.toml`,
-   where the engine opens it, then prints where:
-
-   ```text
-   /home/you/.ironlark/assets/workshop/you/greeter/greeter_server.wasm
-   ```
-
-   Rebuild with this same command after every change. The engine always loads
-   the component beside `mod.toml`, and `mod build` is what keeps that copy
-   current.
-
-5. **Check it.**
-
-   ```sh
-   ironlark-cli mod check
-   ```
-
-   ```text
-   you:greeter is ready
-   ```
-
-   This runs the formatter and the linter for the target the game loads, and
-   the same checks of your code against `mod.toml`, without building. Run it
-   before you share the mod.
-
-6. **Let the session pick it up.**
-
-   Installed is enabled, by default: when the server configuration has no
-   `[session] mods` list, nobody has curated the install and everything under
-   `workshop/` runs, your mod included, with nothing to switch on.
-
-   A curated install lists what runs, in `config/server.toml` beside the
-   install. If yours has such a list, add your mod to it:
-
-   ```toml
-   [session]
-   mods = ["you:greeter"]
-   ```
-
-   How that list works (order, dependencies, what an empty list means) is
-   [Enabled mods](/server/enabled-mods/).
-
-7. **Run it and read the log.**
-
-   Host a session. The hosting instance writes its log to `logs/host.log`
-   under the directory it runs in. Three lines tell you everything worked, in
-   this order:
-
-   ```
-   server-mod loaded: you:greeter
-   greeter: init
-   greeter: spawned the marker
-   ```
-
-   The first is the engine reporting your component loaded; the other two are
-   your own `init` speaking. Every line a mod writes is attributed with its
-   identity, so a session full of mods stays readable. Then join, and your
-   greeting appears with the joiner's participation number in place of `<n>`:
-
-   ```
-   greeter: welcome, player#<n>
-   ```
-
-   In the world itself, the marker stands as a coloured box a few steps ahead
-   of the default spawn.
-
-   If instead the log says your mod "has a server realm that is not built: no
-   component at ...", the engine found your manifest but not your component:
-   run `ironlark-cli mod build` in the mod's directory and start again.
+   <Aside type="caution">
+   `bash`, `zsh` and `pwsh` keep each command that you type. Thus they also
+   keep the password that you give with `-p`.
+   </Aside>
 
 </Steps>
 
-## Where to go next
+## Find the lines in the log
 
-Your mod declares, spawns and listens: every mod is a variation on those three
-moves.
+With the option `--become-host`, `ironlark-game` writes its log to the file
+`host.log`. This file is in the folder `logs`, in the folder where you start
+`ironlark-game`. On Linux, the command window also shows these lines. On
+Windows, it shows no line (refer to [Problems with a mod](/modding/troubleshooting/)).
 
-- [Signals](/modding/messaging/signals/): say things other mods, and clients,
-  can hear, and hear theirs.
-- [Entities](/modding/world/entities/): move the marker, find it again, own it
-  properly.
-- [Declarations](/modding/mod/declarations/): everything a manifest can say.
-- [The ironlark-cli reference](/reference/cli/): every command and option.
+The log of a session on a test machine had these lines. The time at the start
+of each line is not shown here:
+
+```text
+ INFO ironlark::mod: mirren:greeter server: loaded mod_id="mirren:greeter"
+ INFO ironlark_game::plugins::modding::plugin::recovery: server-mod loaded: mirren:greeter
+ INFO ironlark::mod: welcome, Mirren (player#1) mod_id="mirren:greeter"
+```
+
+| Text | The cause |
+|---|---|
+| `mirren:greeter server: loaded` | The engine started `init`. |
+| `server-mod loaded: mirren:greeter` | The engine loaded the server half. |
+| `welcome, Mirren (player#1)` | A player came into the session, and the engine started `on_join`. |
+
+The machine that hosts the session also has a player. The engine starts
+`on_join` for this player also. The engine adds `mod_id="mirren:greeter"` to
+each line of the mod.
+
+If the log has the text `mod mirren:greeter has no server half`, the folder
+of the mod does not have the file `greeter_server.wasm`.
+
+## Next steps
+
+- The hooks and their inputs (refer to [server-api](/reference/server-api/)).
+- The keys of the manifest (refer to [mod.toml keys](/modding/mod/manifest/)).
+- When the engine starts the code of a mod (refer to [When mod code runs](/modding/lifecycle/)).

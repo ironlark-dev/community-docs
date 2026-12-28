@@ -1,103 +1,154 @@
 ---
-title: "Install and run"
-description: "Getting Ironlark onto your machine, where it puts things, and what to install on top depending on what you want to build."
+title: "Install Ironlark"
+description: "You get the launcher from the site with your account, and the launcher installs Ironlark and starts it."
 kind: how-to
 area: start
 sidebar:
   order: 1
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Ironlark is in closed pre-alpha, so builds are not published openly yet. Ask in
-[Discord](https://discord.gg/jAQU93uMy4) for access; that is also where you say when
-something here is wrong.
+The launcher is the program that installs Ironlark and each new version of it,
+and starts it. It operates on Windows and Linux, on 64-bit Intel and AMD
+machines (`x86_64`). There is no launcher for macOS.
 
-Windows and Linux are both first-class. Ironlark is developed on Linux — the engine
-and the first-party mods are written and tested there. Where a command differs between
-the two, this site shows both.
+On Linux, libraries of the system are necessary for Ironlark, for example
+`libasound.so.2` and `libudev.so.1`. If one is missing, Ironlark does not start, and the message gives the name of
+the library.
 
-## When it breaks
+The launcher gets Ironlark from the platform: the Ironlark servers that keep
+the accounts, the releases of Ironlark and the mods of authors. A release is one version of Ironlark.
 
-It will, sometimes. We are iterating quickly and a pre-alpha build is a moving target.
+## Start Ironlark for the first time
 
-The most common way this bites: **the servers a build talks to are compiled into it.**
-If we move a domain, an older build keeps trying the old one and simply fails to sign
-in or to reach anyone. Nothing you can configure fixes that — you need a newer build.
-So when something stops working that worked yesterday, ask for a current build before
-you debug anything else.
+<Steps>
 
-This gets better. Every part of it is a thing we intend to stop doing, and the list of
-ways a build can be wrong gets shorter as the platform settles. Until then, if you hit
-something, say so in [Discord](https://discord.gg/jAQU93uMy4) and we will help you as
-quickly as we can.
+1. Get an account from the persons who operate Ironlark. Write to them in
+   [Discord](https://discord.gg/jAQU93uMy4).
 
-## The launcher
+   You cannot make an account on the site of Ironlark (`ironlark.net`) or in
+   the launcher.
 
-The launcher is how you get the game and keep it current. It downloads a build,
-verifies it, signs you in, and starts the game as a host or a joining player.
+2. Open the link for your system:
+   [Windows](https://ironlark.net/download/windows) or
+   [Linux](https://ironlark.net/download/linux).
 
-By default it installs into `.ironlark` in your home directory, with the game and its
-content beneath it:
+3. On the sign-in page of the site, type the address and the password of your
+   account in "Email" and "Password". Then select "Sign in".
+
+   The site sends the launcher file to your machine. Its name is
+   `ironlark-launcher.exe` on Windows and `ironlark-launcher` on Linux.
+
+4. Start the launcher file:
+
+   <Tabs syncKey="os">
+     <TabItem label="Windows">
+
+   Open `ironlark-launcher.exe`.
+
+     </TabItem>
+     <TabItem label="Linux">
+
+   In the folder of the file, start these commands:
+
+   ```sh
+   chmod +x ironlark-launcher
+   ./ironlark-launcher
+   ```
+
+   The launcher shows "Install Ironlark". "Install" moves it into its folder
+   and adds it to the menu of programs. "Skip" keeps it there.
+
+     </TabItem>
+   </Tabs>
+
+5. On the "Sign in to play" screen of the launcher, type the address of your
+   account in "EMAIL" and your password in "PASSWORD". Then select "Sign in".
+
+6. On the "Play" screen, select "Download & verify".
+
+   The launcher gets the files of Ironlark and checks them. Then the screen
+   shows a line that starts with "Ready to play".
+
+7. Select "Launch host".
+
+   The launcher starts Ironlark. The window of Ironlark opens, and you are the
+   host of a session on the map in the "MAP" list.
+
+</Steps>
+
+On Linux, if Ironlark has no sound, refer to
+[Fix sound on Linux](/start/linux/).
+
+To let a second player connect to your session, refer to
+[Host a game](/start/run-a-server/).
+
+## Where the launcher keeps your sign-in
+
+The launcher keeps your sign-in in the secret store of your system:
+"Windows Credential Manager" on Windows, "the keyring" on Linux.
+
+- It keeps the "EMAIL" value of your account and the sign-in data that the
+  platform gave. It does not keep your password.
+- It gives your sign-in to Ironlark. You do not sign in to Ironlark again.
+- When the platform ends your sign-in, the launcher shows "Your sign-in ended".
+  Then sign in again.
+
+<Aside type="caution" title="The secret store on Linux">
+If the launcher cannot use the secret store, it shows one of these lines with the button "Try again":
+
+"Cannot read the keyring. You can sign in."
+
+"The launcher could not save your sign-in on this computer."
+
+Below that line, it shows:
+
+"Start a keyring with your desktop (GNOME Keyring, KWallet or oo7) and unlock it."
+
+You can sign in and start Ironlark, but you must sign in each time that the
+launcher opens. Start the secret store, then select "Try again".
+</Aside>
+
+## How the launcher installs a new version of Ironlark
+
+Each time that the launcher starts Ironlark, it compares the installed release
+with the release on the platform. If they are different, it installs the
+release from the platform first, and gets only the files that changed. If it
+cannot connect to the platform, it starts the installed release.
+
+## New versions of the launcher
+
+When the platform has a different launcher, the launcher shows "Update to" and
+the version number. Select it, then select "Restart to update".
+
+If it shows "This copy of the launcher cannot update itself.", get the launcher
+again (step 2).
+
+## Where the launcher puts the files
 
 <Tabs syncKey="os">
   <TabItem label="Windows">
 
-```text
-.ironlark\
-  ironlark-game.exe
-  assets\
-    workshop\            installed content lives here
-  config\
-    server.toml        your instance's settings, if you write one
-  logs\
-    host.log
-    client.log
-```
+| Files | Folder |
+|---|---|
+| Ironlark | `%USERPROFILE%\.ironlark` |
+| The files that the launcher gets | `%LOCALAPPDATA%\ironlark-launcher` |
+| The launcher | The folder where you keep `ironlark-launcher.exe` |
 
   </TabItem>
   <TabItem label="Linux">
 
-```text
-.ironlark/
-  ironlark-game
-  assets/
-    workshop/            installed content lives here
-  config/
-    server.toml        your instance's settings, if you write one
-  logs/
-    host.log
-    client.log
-```
+| Files | Folder |
+|---|---|
+| Ironlark | `~/.ironlark` |
+| The files that the launcher gets | `~/.cache/ironlark-launcher` |
+| The launcher, after "Install" | `~/.local/share/ironlark/ironlark-launcher` |
 
   </TabItem>
 </Tabs>
 
-You can point the launcher somewhere else. Everything on this site that says "beside
-the install" means this directory.
+To put Ironlark in a different folder, open the "Install" screen of the
+launcher. Change the folder at "Install location".
 
-## Log in
-
-Hosting and joining both need an account: a session is addressed by the identity of
-whoever is hosting it, so there is no anonymous play. The launcher holds your
-credentials, and hands the game a session — the game itself never sees your password.
-
-## Then, depending on what you came for
-
-**To play with people:** [Run a server](/start/run-a-server/). There is no port to
-forward and no server to rent; you host from the game.
-
-**To build something:** install [the command-line tool](/start/cli/), then
-follow [Your first mod](/modding/first-mod/). The tool creates a mod with every
-file in place, builds it, and checks it.
-
-The host loads WebAssembly components and does not care what language wrote them, but
-Rust is the only toolchain this has been done in — [Choosing a
-language](/modding/languages/) is honest about why.
-
-**To author worlds:** [Maps](/modding/maps/). Blender, with glTF export.
-
-## Before you plan anything large
-
-Read [The boundary today](/boundary/). It is the list of things the engine cannot do
-yet, and it is much cheaper to read now than to discover halfway through a build.
+If you make mods, start at [For mod authors](/modding/).

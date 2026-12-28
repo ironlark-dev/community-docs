@@ -1,88 +1,72 @@
 ---
 title: "Roadmap"
-description: "What Ironlark has shipped, what it is committed to next, and what it intends after that. No dates."
+description: "Gives the items that a release does, the items that the persons who make Ironlark will make, and the items they only want to make."
+kind: explanation
 sidebar:
   order: 40
 ---
 
-import { Aside, Badge } from '@astrojs/starlight/components';
+This page gives the items of Ironlark in three lists. It gives no dates.
 
-We build what a platform cannot work without first, and the more ambitious things
-after that. Both lists are below, so you can see which is which.
+The persons who make Ironlark first make the items that are necessary for Ironlark to operate. After them, they make the larger items. The persons who make Ironlark do not prepare to make an item that is not on this page. For the tasks that Ironlark does not do, refer to [What Ironlark does not do](/boundary/).
 
-<Aside type="note" title="No dates on this page, ever">
-A date is a forecast, and a forecast is a debt. What we publish instead is what has
-already landed, and you can check that against the public history of this repository.
-</Aside>
+Words on this page:
 
-Three states:
+- A mod is a folder of content and code that Ironlark loads into a session, the world that one host operates. The host is the machine that operates the session.
+- The code of a mod has two halves, each one `.wasm` file. The server half operates on the host only. The client half operates on each machine of the session, the host too.
+- An entity is an item in the world, for example a container or the body of a player. A body is an entity that the engine moves on the ground, or that a player controls. An example is the body that the engine gives a player.
+- The platform is the Ironlark servers that keep the accounts, the releases of Ironlark and the mods of authors.
 
-| State | Means |
-|---|---|
-| **Shipped** | it works today, and there are docs for it |
-| **Committed** | we are building it; the shape below is what we are building |
-| **Intended** | we want it and we are not working on it yet |
+## Shipped
 
-Anything not on this page is not planned. What exists today and what does not is
-[The boundary today](/boundary/).
+A release of Ironlark does each item of this list. The link of an item goes to the page that tells how to use it. The list gives first the items for a player, then the items for a host, then the items for a mod author.
 
-## Shipped <Badge text="works today" variant="success" />
+- **The launcher.** The launcher installs Ironlark and each new version of it, and starts it, on Windows and Linux (refer to [Install Ironlark](/start/install/)).
+- **Sign-in from the launcher.** When the launcher starts Ironlark, Ironlark uses the sign-in that the launcher made (refer to [ironlark-game command line](/reference/command-line/)).
+- **The configuration file of a player.** The menu of Ironlark keeps the values that a player sets in the file `settings.toml` of that machine (refer to [settings.toml keys](/reference/settings/)).
+- **Relay.** When two machines cannot connect directly, a relay of the platform can transmit the data between them. Ironlark gets the password of the relay from the platform, and the player does not set a value (refer to [How joining works](/server/connectivity/)).
+- **Same mods on each machine.** The host sends the ID and the version of each mod of the session to a machine that connects. If a mod is missing or has a different version there, that machine disconnects and shows the list of these mods (refer to [Fix join problems](/server/diagnose-a-failed-join/)).
+- **Protocol version.** A machine that connects sends its protocol version. The host does not accept a machine with a different first number. That machine then shows the protocol version of the host (refer to [How joining works](/server/connectivity/)).
+- **The mods of a session.** The configuration file of a session selects the mods that the session uses (refer to [Set mods in server.toml](/server/enabled-mods/)).
+- **A content folder for each start.** Each start of Ironlark can use a different content folder, the folder that contains the installed mods (refer to [server.toml keys](/server/configuration/)).
+- **Disabled parts of a mod.** The configuration file of a session can disable the input hooks of one mod. It can also disable the writes of that mod to bodies that it did not add (refer to [Disable parts of a mod](/server/mod-settings/)).
+- **Changes to the entities of other mods.** A `[grants]` row in the configuration file of a session lets one mod change or remove the entities that other mods added (refer to [Give mods more rights](/server/grants/)).
+- **Memory limit.** The configuration file of a session sets the memory limit of the code of a mod. The one value applies to each mod (refer to [Mod limits](/modding/limits/)).
+- **The Rust library for mods.** The library `ironlark` is on crates.io, and its license is Apache-2.0. A Rust test starts a hook of the server half or the client half on your machine with no engine. In a test, a function that reads or changes an entity gives an error (refer to [Test your mod code](/modding/testing/)).
+- **The command-line tool.** `ironlark-cli` makes, compiles and examines a Rust mod, sends it to the platform, and puts mods from the platform into a content folder (refer to [ironlark-cli command line](/reference/cli/)).
+- **Mods that are necessary for a mod.** A mod gives in `mod.toml` the mods that are necessary for it and their versions, and a session loads each mod after them. A mod with `kind = "pack"` gives a set of other mods, each at one version (refer to [Depend on another mod](/modding/mod/dependencies/)).
+- **Maps.** A map mod gives the world of a session: the ground, the objects and the light (refer to [Make a map](/modding/maps/)).
+- **Types of entity.** A mod declares in `mod.toml` the types of entity that its server half adds to the world, each with a shape or a model (refer to [Declare an entity type](/modding/world/archetypes/)).
+- **Bodies that move on the ground.** A type of entity can be a body that the engine moves on the ground for a player. It shows an animation for each state, with no code in the mod (refer to [Make an entity walk](/modding/world/walking-bodies/)).
+- **States of entities.** A mod declares state machines for its types of entity, and its code reads and changes the states of many entities in one call (refer to [entity-states](/reference/entity-states/)).
+- **Use of an entity.** When a player looks at an entity and pushes E, the server half of the mod that declares its type gets a call (refer to [Let players use entities](/modding/world/interaction/)).
+- **Touches.** A mod declares a type of entity. Its server half can get a call at the start and at the end of each touch of an entity of that type. An entity that bodies go through also gives these calls (refer to [React when entities touch](/modding/world/contact/)).
+- **Lines and shapes in the world.** The server half of a mod finds the first item on a line, or each item in a shape (refer to [Find ground and entities](/modding/world/spatial/)).
+- **Changes of control.** When the body that a player controls changes, the server half of a mod can get the change and its cause (refer to [Add and remove entities](/modding/world/entities/)).
+- **Gamemode.** The gamemode is the one mod of a session that selects which player gets a body, and which body each player controls (refer to [What a gamemode does](/modding/gamemodes/)).
+- **The players of a session.** The server half of a mod gets the list of the players in the session. It gets the name of each player and the body that each player controls (refer to [session](/reference/session/)).
+- **Signals.** The code of a mod sends signals, messages that tell other mods that something occurred. A mod declares its signals in the file `protocol.proto` (refer to [Send and get signals](/modding/messaging/signals/)).
+- **Requests.** The client half of a mod sends a request to the server half of the mod that declares it. Then it waits for the reply or a refusal (refer to [Send requests to server code](/modding/messaging/requests/)).
+- **Input hooks.** A mod declares in `mod.toml` its input hooks and the keys of the keyboard that start them. The engine starts the hook in the client half when the player pushes the key, and again at the end of the push (refer to [Handle key presses](/modding/presentation/input/)).
+- **Sound.** A mod declares a sound file and plays it in one of four groups of sounds. Each player sets the volume of each group (refer to [Play a sound](/modding/presentation/sound/)).
+- **Text on the screen.** The client half of a mod shows a text on the screen of its machine (refer to [Show text on screen](/modding/presentation/overlay/)).
+- **Text above the body of each player.** A mod declares in `mod.toml` that it writes the component `label`, a text above the body, on the body of each player. If two mods of a session declare it, only the mod that loads first gets this right (refer to [Show text above players](/modding/presentation/body-decoration/)).
 
-Newest first.
+## Committed
 
-- **Control changes reach mods** — the gamemode hears every time a player gains, loses or changes body, and who made the change → [Entities](/modding/world/entities/)
-- **The Rust SDK** — a public crate, Apache-2.0; published on crates.io, and `cargo test` runs both halves natively with no game present → [Write your first mod](/modding/first-mod/)
-- **Author input hooks** — a mod names its own hooks with default key, pad and mouse bindings, and its client half is called on the press → [Input](/modding/presentation/input/)
-- **Dependencies between mods** — a mod states `[[needs]]` blocks with version ranges; the host pulls the rest in and derives the load order, and a pack pins a suite tested together → [Dependencies](/modding/mod/dependencies/)
-- **Per-mod settings** — an operator switches one mod's author hooks off in configuration → [Mod settings](/server/mod-settings/)
-- **Sound** — a mod ships a sound, declares it and plays it, on buses the listener controls → [Sound](/modding/presentation/sound/)
-- **Operator grants** — who may touch whose entities, decided in configuration rather than in code → [Grants](/server/grants/)
-- **Decoration on player bodies** — a mod writes a declared row on a body, one holder per row → [Body decoration](/modding/presentation/body-decoration/)
-- **The session roster** — display names and per-player facts a mod can read → [Reference](/reference/)
-- **A memory ceiling per mod** — an operator sizes the box each mod runs in → [Configuration](/server/configuration/)
-- **Per-instance content root** — one instance can be pointed at its own content, so two on a machine can differ
-- **Content announced to joining players** — a session tells a peer exactly what it runs, and refuses a peer that lacks it
-- **A stated protocol version** — a peer speaking a different one is refused, and told so
-- **The enabled mod set** — a session runs the mods it lists, in the order it lists them → [Enabled mods](/server/enabled-mods/)
-- **Gamemode designation** — one mod holds the session's rule layer → [Configuration](/server/configuration/)
-- **Relay pool from the core server** — NAT traversal without configuring anything → [Connectivity](/server/connectivity/)
-- **Session handover from the launcher** — the game resumes a session instead of taking a password
-- **Spatial queries** — ray and shape probe against the world → [Spatial queries](/modding/world/spatial/)
-- **Contact events and trigger volumes** — a mod learns when something touched its things → [Contact](/modding/world/contact/)
-- **The signal bus** — mods announce facts to each other in bytes, over names their schemas declare → [Signals](/modding/messaging/signals/)
+The persons who make Ironlark made the decision to make each item of this list.
 
-## Committed <Badge text="being built" variant="caution" />
+- **Dedicated servers.** Ironlark operates a session with no player in it, on a machine that you control. The session starts before a player connects, continues after all players go out, and uses the same configuration file of a session (refer to [server.toml keys](/server/configuration/)).
+- **Mods in one file.** Ironlark puts a mod into one file with a signature, and installs a mod from that file with no manual copy of its folders. Thus a host can give the players the mods of its session. The ID with which you publish a mod stays the ID of that mod in its file.
 
-### Dedicated servers
+## Intended
 
-**What it will do.** Run a session with nobody attached: a host process on a machine
-you control, started before anyone joins and still running after everyone leaves.
+The persons who make Ironlark want to make each item of this list, but did not make the decision to make it.
 
-**Today.** You host from the game with `--become-host`, and the session lives as long
-as you stay in it. See [Run a server](/start/run-a-server/).
-
-**Carries over.** An instance is configured by `config/server.toml`, and the host
-already reads it the way a server needs to — `--config` points at a file anywhere,
-`[content] root` keeps content separate from configuration. A dedicated server changes
-which process reads that file, not the file.
-
-### Mod distribution
-
-**What it will do.** Package a mod into a single signed file, and install one without
-copying directories by hand — so a server can hand players the content it runs.
-
-**Today.** Content is discovered from its install path, and every player installs
-mods manually. A mod's identity is settled — `author:mod`, from where the files sit —
-so the name you publish under is the name packaging will carry.
-
-## Intended <Badge text="not started" variant="default" />
-
-We want these. We are not working on them, and nothing here should be planned around.
-
-- **Composition hooks** — mods taking part in each other's decisions instead of only observing; the structural hooks are already declared in the contract, unfired, so exporting them costs nothing when the mechanism lands
-- **A real UI surface** — panels and layout, rather than one line of overlay text
-- **Authoring tools** — programs for building worlds and content directly, rather than a modelling package plus a hand-written manifest
-- **Prebuilt scripting shells** — eight toolchains already build a working mod, measured end to end → [Languages](/modding/languages/); what remains is shipping each scripting language's interpreter prebuilt, so a script mod is plain text and a manifest, with no toolchain on the author's side
-- **Persistence** — a key-value store of bytes a mod owns, with where those bytes live (memory, SQLite, Postgres) an operator's configuration choice behind one unchanging interface
-- **Personas** — splitting account from character, so a player can have several, each with its own traits and saved state; the contract already carries the persona id, answering none until this lands
-- **Server mesh** — sessions that span more than one host
+- **Changes to the acts of other mods.** A mod can be part of a decision of a different mod. For example, it can stop or change an act of that mod before the act occurs, and not only see the act.
+- **Items on the screen other than text.** A mod shows panels and other items that are not text on the screen of a player, in a layout.
+- **Tools for authors.** An author makes worlds and other content directly in programs for this. The author does not use a program for 3D models and a `mod.toml` that the author writes manually.
+- **Mods in script languages.** The persons who make Ironlark supply a prepared interpreter for each script language, a program that reads a script and operates it. Thus a mod in a script language is only text files and `mod.toml`, and its author does not use a toolchain.
+- **Data that stays after the session.** A mod keeps its bytes with a key for each. The person who operates the session selects in the configuration where Ironlark keeps the data (in memory, in SQLite or in Postgres), and the functions of the mod do not change.
+- **More than one `profile` for an account.** The account of a player and the person of that player in the world become two different items. Thus one account can have more than one `profile`, each with its traits and with data that Ironlark keeps for it.
+- **Sessions on more than one host.** One session operates on more than one host.

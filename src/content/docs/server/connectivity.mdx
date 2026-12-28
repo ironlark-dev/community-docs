@@ -1,0 +1,58 @@
+---
+title: "How joining works"
+description: "Read how a player connects to a host, and which data each machine must send to the Internet."
+kind: explanation
+area: server
+sidebar:
+  order: 3
+---
+
+import SequenceDiagram from '../../../components/SequenceDiagram.astro'
+import { connectionSequence } from '../../../diagrams/connection-sequence'
+
+Ironlark on the machine of a player connects to Ironlark on the machine of the host. If possible, no server is between the two machines. If not, a relay of the platform sends the data. The platform is the Ironlark servers that keep the accounts, the releases of Ironlark and the mods of authors.
+
+## Work that a host does not do
+
+- The host does not open a port on the router. Ironlark has no option for a port that it waits on, and each connection uses a different port.
+- The host does not give an address. The player gives the "host identity", the ID of the account of the host (refer to [Host a game](/start/run-a-server/)).
+
+## The sequence of a connection
+
+<SequenceDiagram {...connectionSequence} />
+
+1. Each machine signs in to the platform.
+2. Each machine gets a temporary relay password from the platform, one time for each session.
+3. Each machine opens a connection to the platform for requests and replies.
+4. The machine that connects sends a request with its addresses to the "host identity".
+5. The platform sends the request to the host. The host sends a reply with its addresses.
+6. The two machines try pairs of addresses. They use a relay only if no other path is available.
+7. The machine that connects sends its protocol version. The host does not accept a different first number.
+8. The host sends the ID and the version of each mod of the session, and then the map.
+9. If a mod is missing or has a different version there, the machine that connects disconnects.
+
+## The data that each machine sends
+
+| Data | For |
+|---|---|
+| HTTPS on TCP port 443, to the platform | The sign-in, the relay password, the requests and the replies |
+| UDP | All the data of the session |
+
+Ironlark sends data to a relay only on UDP. If a router stops UDP, the machine behind it has no path to the host.
+
+With no relay password, Ironlark uses servers on the Internet that find addresses only. Then two machines that only a relay can connect do not connect. With `--ice-transport-policy relay`, the session stops (refer to [ironlark-game command line](/reference/command-line/)).
+
+In the log, the line `ICE selected a candidate pair` shows the path. It contains `relay` if a relay sends the data.
+
+## Limits
+
+| Item | Limit |
+|---|---|
+| Players in one session | Ironlark sets no limit. |
+| Connections that are not completed, on one host at one time | 16. The host does not reply to more requests. That player gets no message and waits with no time limit. The player closes the Ironlark window and connects again. |
+| Connections for one account, on one host | 1. The host does not reply to a second request. After a player goes out of the session with **Leave session**, the host keeps the connection of that player. The host removes it approximately 5 seconds after the player closes the Ironlark window, or when the host starts a new session. |
+| Request for a relay password | 5 seconds. Then Ironlark uses no relay. With `--ice-transport-policy relay`, the session stops. |
+| Requests for a relay password | The platform can stop the requests of an account that sends too many requests. Then Ironlark uses servers on the Internet that find addresses only. |
+| Search for addresses | 10 seconds. Then Ironlark sends the addresses that it found. |
+| From a request to the time when the host lets the player into the session | 30 seconds. The check of the protocol version, a refusal and the wait for the mods of the session of the host are in this time. Then the host stops the connection. |
+| Wait for the reply of the host | No limit. |

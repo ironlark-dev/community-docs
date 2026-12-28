@@ -1,262 +1,227 @@
 ---
-title: "Who may act on an entity"
-description: "An entity answers to the mod that made it. Four admissions let a caller through, the host establishes them itself, and every refusal says what was missing."
+title: "Who can change entities"
+description: "This page tells which mod can change, remove or control an entity, and which refusal a mod gets."
 kind: explanation
 area: modding
 sidebar:
-  label: "Entity ownership"
-  order: 2
+  order: 3
 ---
 
-You can act on an entity that is **yours**. Four things make it yours, checked in this
-order at every write:
+The engine examines each call with which the server half of a mod changes, removes or controls an entity. If this rule does not let the mod do it, the engine gives a refusal. The server half is the part of a mod that operates on the host of the session.
 
-1. **You spawned it.**
-2. **It is an instance of an archetype your mod declares**, whoever spawned it.
-3. **It is the body of the player whose event you are handling right now** — and that
-   event is fresh: an interaction or a contact confers standing for 16 simulation ticks
-   from admission, after which it is still delivered but grants nothing.
-4. **It is a controlled body and your manifest declares this exact row under
-   `body-permissions`** — the decoration path, for that one row and nothing else.
+Words of this page:
 
-The one way across mods beyond those is the operator's: a `[grants]` row in the server's
-configuration naming your mod. Anything else is refused, and the refusal names you, the
-owner, and the rule you were missing.
+- An entity is an item in the world of a session, with one number. A spawn adds an entity. The engine records the mod that added it, and no call changes that record. An archetype is a type of entity that a mod declares in `mod.toml`.
+- A body is an entity that the engine moves on the ground, or that a player controls (refer to [entity](/reference/entity/)). An instance of an archetype with a `shape` and no `ground` is a body only while a player controls it.
+- A write is a call of `set-component`, `show-model`, `play-animation`, `enter-state` or `set-facing` of the interface `entity`, or of `enter-state-of-each` of the interface `entity-states`. `enter-state-of-each` examines the rule for each entity of its list, and gives a result for each entity. `control` of an entity that is not a body also examines the rule.
+- An act is a use, a touch or a key input of a player. An act gives a mod a time to write the body of that player.
 
-That is the whole rule — the host works out all four admissions itself, from where the
-call came from and what it addressed, so there is nothing to request and nothing to
-carry. The rest of this page is why it is shaped this way and what it means for the code
-you write. Ids everywhere on this page are the two-segment mod id, `author:mod`.
+A part of an entity has the rule of its entity. A read examines only that the entity is in the world. Thus each mod can read each entity (refer to the table in [entity](/reference/entity/#the-rule-of-who-can-change-an-entity)).
 
-## You own what you spawn
+## The refusals of a write
 
-The host records your mod as the owner when you call `Entity::spawn`. Nothing you write
-says so and nothing you write can change it — it is where the call came from.
+Each refusal of this rule has the code 1. In Rust, `error.kind()` gives `ErrorKind::Refused`, and `error.message()` gives the message. In the messages, `<function>` is the name of the function, and `<number>` is the entity number of the call. `<mod>` is the mod that writes, and `<owner>` is the mod that added the entity. `<player>` is `'<user-id>'`, or `player <session-id>` when the engine does not know the `user-id`. `<ticks>` is a count with its word, for example `1 tick` or `40 ticks`.
 
-This also covers a gamemode reading and moving the bodies it spawned itself, at any
-time, with no event to stand on: spawner authority is what lets `ironlark:freeroam`
-publish where everybody stands from its own tick.
+In the column "Added by", "The mod" is the mod that starts the function. "Not the mod" is a different mod or the engine.
 
-Map geometry and the bodies the host's default spawn places are owned by **nobody**.
-Unowned means no mod may touch them at all, whatever else it holds — the host's own
-content is outside every scope, grants included.
+| Added by | A body | The condition | Result |
+|---|---|---|---|
+| The mod | Yes or no | None | The engine does the write |
+| A different mod | No, or yes and no player controls it | The mod declares its archetype | The engine does the write |
+| A different mod | No | A `write` row of `[grants]` names the mod, and names the mod that added the entity or all mods | The engine does the write. A write that adds a component to the entity gets the code 100. |
+| A different mod | No | None of the two conditions above | `<function> refused on entity <number>: it is owned by '<owner>'; a mod reaches what it spawned or an instance of an archetype it declares<end>, and anything else needs a [grants] row naming it` |
+| The engine | No | None | `<function> refused on entity <number>: it belongs to the host, which owns map content and its own bodies; a mod acts on what it spawned` |
+| Not the mod | Yes, and no player controls it | The mod does not declare its archetype | `<function> refused: entity <number> is a body nobody controls, and '<mod>' neither spawned it nor declares its archetype. Spawn it, or raise a signal the mod that did listens to.` |
+| Not the mod | Yes, and a player controls it | An act of that player gives the mod a time, and the time did not stop | The engine does the write |
+| Not the mod | Yes, and a player controls it | The function is `set-component` of `label`, and the mod is the first mod of the session that declares `body-permissions = ["label"]` | The engine does the write |
+| Not the mod | Yes, and a player controls it | No act of that player gives the mod a time | `<function> refused: '<mod>' has no reach on entity <number>, the body of <player>: that player has not pressed a key of this mod, used or touched its entities shortly before. A key press reaches only the presser's own body, shortly after the press; another player's body is written by the mod that spawned it: raise a signal that mod listens to.` |
+| Not the mod | Yes, and a player controls it | The time from a use stopped | `<function> refused: the reach '<mod>' had on entity <number>, the body of <player>, from their use of its entity ended <ticks> ago. Act on the body soon after the use, and read anything slow beforehand, for example when the player joins.` |
+| Not the mod | Yes, and a player controls it | The mod did not get the touch in its hook `on_contact` | `<function> refused: the contact of <player> with '<mod>' gives reach on entity <number> only once this mod handles it, and this mod has not handled it yet. Write the body in the contact's handler.` |
+| Not the mod | Yes, and a player controls it | The time from a touch stopped | `<function> refused: the contact of <player> with '<mod>' gave reach on entity <number> for 16 ticks after this mod first handled it, and this write came <ticks> after. Write the body early in the contact's handler, before other calls.` |
+| Not the mod | Yes, and a player controls it | The time from a key input stopped | `<function> refused: the reach '<mod>' had on entity <number>, the body of <player>, from their key press ended <ticks> ago. Act on the body soon after the press, and read anything slow beforehand, for example when the player joins.` |
+| Not the mod | Yes, and a player controls it | The request came after the time that its key input gives | `<function> refused: the request <player> sent '<mod>' arrived <ticks> after their key press, too late to give reach on entity <number>. The request was late, not this handler: this mod was busy, or its client half sent the request long after the press. Send the request from the press's hook or while the key is held, and keep this mod's handlers short.` |
+| Not the mod | Yes, and a player controls it | The request had no key input | `<function> refused: the request <player> sent '<mod>' carried no key press of theirs, because its client half had received none, so it gave no reach on entity <number>. Send it from a half whose own hook the player pressed.` |
+| Not the mod | Yes, and a player controls it | Only a time from a key input did not stop, and the function is `set-component` of `transform` | `<function> refused: a key press gives '<mod>' reach on entity <number> to play animations and show models, not to move the body. Moving a player's body from a key press waits for position as a protected place; until then raise a signal the body's spawner listens to.` |
+| Not the mod | Yes, and a player controls it | Only a time from a key input did not stop, and the function is `set-component` of a different component, or `enter-state-of-each` | `<function> refused: a key press gives '<mod>' reach on entity <number> to play animations and show models; a tint or a label from a key press waits for those places and their protection. Raise a signal the body's spawner listens to.` |
+| Not the mod | Yes, and a player controls it | Only a time from a key input did not stop, and the function is `enter-state` | `<function> refused: a key press gives '<mod>' reach on entity <number> to play animations and show models, not to change machine states; a machine's state on a player's body from a key press waits for that place and its protection. Raise a signal the body's spawner listens to.` |
+| Not the mod | Yes, and a player controls it | The function is `set-facing` | `<function> refused: entity <number> is the body of <player>, which this mod did not spawn, and no act of that player lets another mod <function> it. Only the mod that spawned the body may.` |
+| Not the mod | Yes | The host stopped the access of the mod to these bodies | `<function> refused: the operator disabled reach on bodies spawned by other mods for '<mod>' (disabled-reach in its [mods] table), so it may not write entity <number>, <body>. Spawn the body, or ask the operator.` |
 
-## You own the behaviour of your archetypes
+Parts of the messages:
 
-A mod that ships an archetype keeps authority over every instance of it, wherever the
-instance came from.
+- `<end>` is `, or a player's body shortly after that player pressed a key of it, used or touched its entities` for `show-model` and `play-animation`. It is `, or a player's body shortly after that player used or touched its entities` for `set-component`, `enter-state` and `enter-state-of-each`. For `set-facing` and `control`, it is empty.
+- `<body>` is `the body of <player>`, or `a body nobody controls`.
+- For `set-component` of `label`, the messages for no act, for a time that stopped, for a touch and for a request add this sentence: ` A mod whose [mod] body-permissions names 'label' may write that row on any player's body.`
+- For `play-animation`, the message for a time from a key input that stopped can add a sentence. It adds it when one of the animations is in the `state-animations` of the body: ` Walking and running come from how the body moves and are never played; a pose meant to last is played once, with a loop or a stay.`
 
-This is what makes the ordinary split work. Suppose `ironlark:balloons` declares the
-balloon archetype, and a placement mod spawns a hundred of them around a map:
+The mod that added the entity comes before each other condition. The last row comes next, on a body. For a body that a player controls, the message is about one act. A key input with a time that did not stop comes first. Then a touch that the mod did not get. Then the last time that stopped.
 
-```rust
-use ironlark::server::prelude::*;
+## The acts of a player that give a time
 
-// In the placement mod: another mod's archetype, spelled in full — this
-// manifest does not list what another mod ships, so there is no item and the
-// name travels as a string.
-async fn scatter(at: SpawnPoint) {
-    if let Err(e) = Entity::spawn("ironlark:balloons/archetype/balloon", at).await {
-        log::error!("no balloon here: {e}");
-    }
-}
-```
+An act gives a time on the body that the player controls. A tick is one step of the time of the world, 64 in each second. The client half is the part of a mod that operates on the machine of each player.
 
-The instances belong to the placement mod — it may move them and remove them. Their
-**behaviour** belongs to `ironlark:balloons`: presses and touches go to the mod that
-declared the archetype and wrote the handlers, and that mod may read and write the
-instances to animate them. Neither author writes the other's name in code, and no server
-configuration is involved.
+| Act | The mod that gets the time | Time | Functions |
+|---|---|---|---|
+| The player uses an entity (refer to [Let players use entities](/modding/world/interaction/)) | The mod that declares its archetype with `interact = true` | 128 ticks (approximately 2 seconds) from the tick when the host accepts the use. The mod gets this time also when the use does not get to its hook `on_interact`. | `set-component`, `enter-state`, `enter-state-of-each`, `play-animation`, `show-model` |
+| The body of the player touches an entity (refer to [React when entities touch](/modding/world/contact/)) | The mod that declares its archetype with `contact = true` | 16 ticks (approximately 0.25 seconds) from the tick when the engine gives the touch to `on_contact` of the mod | `set-component`, `enter-state`, `enter-state-of-each`, `play-animation`, `show-model` |
+| The client half of the mod sends a request after a key input of the player (refer to [Send requests to server code](/modding/messaging/requests/)) | The mod that declares the request | 128 ticks (approximately 2 seconds) from the last key input that a hook of that client half got. While the player holds a key of that client half, the time starts when the request goes. | `play-animation`, `show-model` |
 
-Spawning another mod's archetype gives you its content, not its behaviour. You get the
-prop; its author keeps the rules.
+- The engine examines the time at each write. A body number that a mod keeps gives no time.
+- A new act can make a time longer. It does not make a time shorter.
+- All times on a body stop when the player stops the control of that body.
 
-One thing this path never reaches: **a player's body**. A body's archetype is the host's
-own `character`, declared in no manifest, so declaring archetypes never becomes
-authority over players.
+## The label on the body of each player
 
-## A player's body, inside that player's event
-
-A mod may reach a player's body while it is handling an event *that player caused at
-it* — the touch on its own panel, the press on its own button. Only an interaction and a
-contact confer that; a join, a leave, a tick, a signal and a request confer nobody. A
-request handler reaches a player's body only as the mod that spawned it, which is how
-`ironlark:freeroam` answers its dance request. The
-[teleport](/modding/world/contact/) mod is the whole pattern:
-
-```rust
-use ironlark::server::prelude::*;
-
-// The touch reaches this mod because its manifest declares the panel
-// archetype with `contact = true`. `body_of`, `PhysicsObject`, `ContactEdge`,
-// `Target` and `Vec3` all arrive with the prelude.
-async fn on_contact(
-    _ctx: Context,
-    _target: Target,
-    other: PhysicsObject,
-    _point: Vec3,
-    edge: ContactEdge,
-) {
-    if !matches!(edge, ContactEdge::Started) {
-        return;
-    }
-    let PhysicsObject::Player(player) = other else {
-        return;
-    };
-    // Allowed here, because this event is about this player.
-    let body = match body_of(player).await {
-        Ok(body) => body,
-        Err(e) => {
-            log::warn!("teleport: body failed: {e}");
-            return;
-        }
-    };
-    if let Err(e) = body.set_translation(Vec3::new(5.5, 1.0, 2.0)).await {
-        log::error!("teleport: move failed: {e}");
-    }
-}
-```
-
-The same two calls from a tick handler are refused. Keeping the player's id in a `State`
-cell does not keep the player:
-
-```text
-set-component refused: 'acme:launch' is not handling an event, so it may not
-reach a player's body. Act on a player inside the handler that gave you that
-player.
-```
-
-Three edges of this path are worth knowing before they surprise you:
-
-- **The check happens at the write**, not when `body_of` or `Player::body` handed you
-  the handle. The handle keeps addressing the body afterwards; the standing does not.
-  There is no point storing one — a handle is a way to name an entity, never a
-  permission you keep.
-- **Standing ages out.** An interaction or a contact admitted more than 16 simulation
-  ticks before your handler ran still arrives — your bookkeeping needs it — but it
-  carries no standing over the player by then. Counted in ticks, not milliseconds, so a
-  listen server and a headless box agree.
-- **It is one player, not players.** An event about one participant does not reach
-  another's body:
-
-```text
-set-component refused: 'acme:tag' is handling an event about 'user:bob', not
-about 'user:alice', whose body this is.
-```
-
-A standing read of every player's position would be a live positional feed of the whole
-server, so what you get is the player who just acted on you. An event lets you
-**affect** a player — move them, launch them — never keep them, give their body an id,
-destroy it, or take it over.
-
-## Decorating players, by declaring it
-
-One class of body write needs no event: **decoration rows** — today exactly `label`.
-Declare the row in your manifest and you may write it on any controlled body, whenever,
-first write included:
+With this declaration in `mod.toml`, a mod can write the component `label` with `set-component` on each body that a player controls, with no act. The host can stop this (refer to [The configuration of the host](#the-configuration-of-the-host)).
 
 ```toml
 [mod]
+version = "0.1.0"
 body-permissions = ["label"]
 ```
 
-That is the whole ceremony — enabling your mod is the appointment, and the server's
-session-start log is the receipt. The path confers **that row and nothing else**: pose,
-reads, ids, control and despawn stay exactly as narrow as above, whatever you
-declare. One body row has one holder per session — the first declarer in the server's
-enabled order holds it, and a later declaration is refused aloud, naming both mods.
-
-A refusal on a decoration row teaches the path:
+`label` is the only component that `body-permissions` accepts. In one session, only the first mod that declares it in the load sequence gets it (refer to [Set mods in server.toml](/server/enabled-mods/)). For each other mod, the host writes this message at the level `warn` when the session starts:
 
 ```text
-set-component refused: 'acme:titles' is not handling an event, so it may not
-reach a player's body. Act on a player inside the handler that gave you that
-player. A mod that declares 'label' under body-permissions in its manifest may write
-that row on any player's body.
+decoration: '<mod>' also declares 'label', which '<first mod>' already holds; the earlier of the two in the enabled order decorates
 ```
 
-[Nameplates](/modding/presentation/body-decoration/) is the worked example.
+[Show text above players](/modding/presentation/body-decoration/) gives a full mod that writes a label.
 
-## Reading is narrower than writing
+## The removal of an entity
 
-`get_component` is gated exactly like `set_component`, with two differences:
+These mods can remove an entity with `despawn`:
 
-- a grant admits a read only if it names `read` — `write` does not imply it;
-- **the decoration path never opens a read.** A mod that may *label* every body may not
-  *read* every body, because a standing read of every body is a positional feed of the
-  whole server.
+- The mod that added it.
+- A mod that a `remove` row of `[grants]` names, for the entities of the mod that the row names, or of all mods.
+- The gamemode, for the entities of all mods (refer to [What a gamemode does](/modding/gamemodes/)).
 
-That is the one place this surface withholds a fact rather than an act. Everything else
-a mod wants to know about the world it may know — see
-[spatial queries](/modding/world/spatial/), which report even foreign entities and
-participants, as identities rather than handles.
-
-## Removing is narrower still
-
-Only the mod that **spawned** an entity may despawn it. An archetype's author may drive
-an instance, but the instance exists because another mod asked for it, and that mod's
-bookkeeping is what a despawn invalidates:
+No mod can remove a body that it did not add, an entity that the engine made, or a part of an entity. The refusals of a `despawn` that are not in the table above:
 
 ```text
-despawn refused: 'acme:paint' did not spawn this entity, 'acme:props' did, and
-no [grants] row lets 'acme:paint' remove it
+<function> refused on entity <number>: '<owner>' spawned it; only its spawner, or a mod a [grants] row lets remove it, may <function> it
+<function> refused on entity <number>: it is a player's body, and no grant reaches one; only the mod that spawned it may <function> it
 ```
 
-The asymmetry rests on what is noticeable. A despawn shows up — `find` comes back empty,
-which mods already handle by re-finding or re-spawning. A silent write into another
-mod's entity corrupts its state with no signal at all.
+The second message is for each body that a mod added.
 
-Handling a player's event does not reach here either, and **no grant, however wide,
-destroys a player's body**:
+## The configuration of the host
 
-```text
-despawn refused: 'acme:janitor' may not destroy a player's body. No grant
-reaches one.
+A `[grants]` row of the host lets a mod write or remove the entities that a different mod added. A row does not apply to a body, to a part of a body, or to an entity that the engine made. A `write` row also lets the gamemode use `control` on those entities. No row lets a different mod use `control` (refer to [Give mods more rights](/server/grants/)).
+
+`disabled-reach = ["bodies-spawned-by-others"]` in the table of one mod in `[mods]` stops each write of that mod on the bodies that it did not add (refer to [Disable parts of a mod](/server/mod-settings/)). Then the acts of the players, `body-permissions` and its archetypes give it no write on those bodies. The mod can read those bodies. If the mod is the gamemode, it can control and release them.
+
+## A complete example of a refusal
+
+In the mod `mirren:titles`, a player uses a panel. The server half writes the label `visitor` on the body of that player. Then, 192 ticks after the use, it writes the label `old visitor` on the same body.
+
+`ironlark-cli mod create mirren:titles --realms server` makes the folder of the mod with its Rust files (refer to [Make your first mod](/modding/first-mod/)). The files that follow replace files of the tool. Then `ironlark-cli mod build` makes `titles_server.wasm` in the folder of `mod.toml`.
+
+`mod.toml`. `interact = true` sends each use of a panel to `on_interact` of this mod:
+
+```toml
+[mod]
+version = "0.1.0"
+
+[[declares.archetype]]
+id = "title-panel"
+shape = { kind = "box", size = [1.0, 1.0, 0.1] }
+interact = true
 ```
 
-That is checked before any grant is consulted, so no row can be written that reaches
-one.
+`server/Cargo.toml`, as the tool makes it. The `Cargo.toml` of the mod folder gives `ironlark = "0.3"` and `log = "0.4"`:
 
-## Grants: the operator crossing
+```toml
+[package]
+name = "titles-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 
-Everything above is structural — the host derives it from the call. The one
-configuration on top is the server owner's `[grants]` table: rows naming a mod, the
-verbs it gets (`read`, `write`, `remove`), and whose entities they cover. That is how a
-janitor or a moderation tool crosses mods, and it is the operator's call, not something
-a mod can assert — see [grants on the server pages](/server/grants/).
+[lib]
+crate-type = ["cdylib"]
 
-Two facts about grants an author should know:
+[dependencies]
+ironlark = { workspace = true }
+log = { workspace = true }
 
-- **The gamemode role carries one built in**: `read` and `remove` over every owner, for
-  the session — clearing the field between rounds is the session's own business. Never
-  `write`, which would silently rewrite other mods' state.
-- **A grant writes rows an entity already carries and never attaches one**, and no grant
-  reaches a player's body.
-
-## Control belongs to the gamemode
-
-`control` and `release` are the session gamemode's alone, and there is no setting that
-delegates them. Binding a player to a body wires their camera and input to it, so a mod
-that could call it on a stranger could take over that stranger.
-
-A session with no gamemode has nobody who may call `control` or `release`. Bodies can
-still exist there, because the host places arrivals itself until a gamemode turns that
-off.
-
-## Reading a refusal
-
-Every refusal comes back as an error from the call and is logged by the host, so a mod
-that ignores the result cannot hide it. The general one names who asked, who owns the
-entity, and the whole rule:
-
-```text
-set-component refused: 'acme:paint' may not reach an entity owned by
-'ironlark:balloons'. A mod reaches what it spawned, an instance of an
-archetype it declares, or the body of the player whose event it is handling —
-anything else needs a [grants] row naming it.
+[lints]
+workspace = true
 ```
 
-If you are seeing one you did not expect, the likely causes in order: you are acting
-outside the handler that gave you that player, or the event has aged past its 16 ticks;
-you spawned another mod's archetype and expected its events; you are writing a body row
-you never declared; or you are reaching for something the server has not granted you.
+`server/src/lib.rs`:
+
+```rust
+// `Context`, `Entity`, `ErrorKind`, `Player`, `SpawnPoint`, `Tick` and `Vec3` come from the prelude.
+use ironlark::server::prelude::*;
+
+// The macro reads `../mod.toml` and makes `protocol::archetype::TitlePanel`.
+mod protocol {
+    ironlark::declares!();
+}
+
+// The number of ticks from the use to the second write.
+const LATER: u64 = 192;
+
+// Values that the server half keeps from one hook to the next hook.
+ironlark::state! {
+    static BODY: Option<Entity> = None;
+    static USED_AT: Option<Tick> = None;
+}
+
+ironlark::server::hooks!(init, on_tick, on_interact);
+
+// The server half puts one panel in the world when it starts.
+async fn init() {
+    let at = SpawnPoint {
+        position: Vec3::new(0.0, 0.5, 4.0),
+        yaw: 0.0,
+    };
+    if let Err(e) = Entity::spawn(protocol::archetype::TitlePanel, at).await {
+        log::error!("no panel: {e}");
+    }
+}
+
+// A player uses the panel. The first write is in the time that the use gives.
+async fn on_interact(ctx: Context, player: Player, _panel: Entity, _hit_point: Vec3, _distance: f32) {
+    let body = match player.body().await {
+        Ok(Some(body)) => body,
+        Ok(None) => return,
+        Err(e) => {
+            log::warn!("no body: {e}");
+            return;
+        }
+    };
+    if let Err(e) = body.set_label("visitor").await {
+        log::warn!("no label: {e}");
+        return;
+    }
+    BODY.set(Some(body));
+    USED_AT.set(Some(ctx.now));
+}
+
+// The second write is after the time that the use gives.
+async fn on_tick(ctx: Context, _dt: f32) {
+    let Some(used_at) = USED_AT.get() else {
+        return;
+    };
+    if ctx.now - used_at < LATER {
+        return;
+    }
+    let Some(body) = BODY.get() else {
+        return;
+    };
+    BODY.set(None);
+    USED_AT.set(None);
+    match body.set_label("old visitor").await {
+        Ok(()) => log::info!("the label changed"),
+        Err(e) if e.kind() == ErrorKind::Refused => log::info!("{}", e.message()),
+        Err(e) => log::warn!("{e}"),
+    }
+}
+```
+
+- The engine does the first write if it comes in the time that the use gives (refer to [The acts of a player that give a time](#the-acts-of-a-player-that-give-a-time)).
+- The second write comes after that time. The engine gives the refusal for a time from a use that stopped (refer to [The refusals of a write](#the-refusals-of-a-write)). This is correct if the player did not use a panel again and controls the same body. The message ends with the sentence about `body-permissions`.
+- With `body-permissions = ["label"]` in `[mod]`, the engine also does the second write. This is correct if the mod is the first mod of the session with this declaration, and the host did not stop it.
+- In Rust, `{e}` of a refusal writes `host refused (code 1): <message>`.

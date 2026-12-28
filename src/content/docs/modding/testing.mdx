@@ -1,0 +1,173 @@
+---
+title: "Test your mod code"
+description: "Write a Rust test that starts a hook of a mod on your machine and examines its result."
+kind: how-to
+area: modding
+sidebar:
+  order: 16
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A test of a mod is a Rust function that starts a hook of the mod on your
+machine and examines its result. A hook is a function of the mod that the
+engine starts when something occurs in the session. The test does not start
+the engine. The module `ironlark::testing` of the SDK, the Rust library
+`ironlark`, does a part of the work of the engine.
+
+Before you start, you must have:
+
+- The mod `mirren:greeter` (refer to [Make your first mod](/modding/first-mod/)).
+  The steps add a test for its hook `on_join`.
+- Rust and the command-line tool `ironlark-cli` (refer to
+  [Install ironlark-cli](/modding/cli/)).
+
+A change of `Cargo.toml` is not necessary.
+
+## Add a test to the mod
+
+<Steps>
+
+1. Open `mirren/greeter/server/src/lib.rs`. Add this code at the end of the
+   file:
+
+   ```rust
+   #[cfg(test)]
+   mod tests {
+       use super::*;
+       use ironlark::testing::{FakePlayer, block_on, context, install_logger, take_logs};
+       use log::Level;
+
+       #[test]
+       fn on_join_writes_the_name_of_the_player() {
+           install_logger();
+           let player = FakePlayer::new(SessionId::new(1), "Mirren").into_player();
+
+           block_on(on_join(context(Tick::new(1), Tick::new(1)), player));
+
+           assert_eq!(
+               take_logs(),
+               vec![(Level::Info, "welcome, Mirren (player#1)".to_string())]
+           );
+       }
+   }
+   ```
+
+   | Code | Function |
+   |---|---|
+   | `use super::*;` | Gives `on_join`, `SessionId` and `Tick` from the file to the test. |
+   | `install_logger()` | Sends the `Info`, `Warn` and `Error` log lines of the code to a list. With no `install_logger`, the list stays empty. For `log::debug!` lines, add `log::set_max_level(log::LevelFilter::Debug);` after `install_logger();`. |
+   | `FakePlayer::new(SessionId::new(1), "Mirren")` | A player with the number 1 and the name `Mirren`, with no account and no body. |
+   | `.into_player()` | Makes the `Player` that a hook gets. |
+   | `context(Tick::new(1), Tick::new(1))` | Makes the `Context` of the hook, with two ticks. A tick is one step of the time of the world. |
+   | `block_on(...)` | Starts the `async` hook and gives its result. |
+   | `take_logs()` | Gives the log lines, each with its `Level`, and removes them from the list. |
+
+2. In a command window, go to the folder `mirren/greeter`. Start the test:
+
+   ```sh
+   cargo test --target host-tuple
+   ```
+
+   The option `--target host-tuple` compiles the test for your machine, not
+   for `wasm32-wasip2`. With no option, `cargo` shows the error
+   ``could not find `testing` in `ironlark` ``.
+
+   `cargo` 1.91 and subsequent versions know `host-tuple`. If `cargo` shows
+   ``failed to run `rustc` to learn about target-specific information``,
+   start `rustup update`, then start the test again.
+
+3. Read the result. When the test is correct, the last lines are:
+
+   ```text
+   running 1 test
+   test tests::on_join_writes_the_name_of_the_player ... ok
+
+   test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   ```
+
+4. In `on_join`, change the text `welcome` to `hello`.
+
+5. Start `cargo test --target host-tuple` again. The result of the test is
+   `FAILED`, and `cargo` shows the two values:
+
+   ```text
+   running 1 test
+   test tests::on_join_writes_the_name_of_the_player ... FAILED
+
+   failures:
+
+   ---- tests::on_join_writes_the_name_of_the_player stdout ----
+
+   thread 'tests::on_join_writes_the_name_of_the_player' (825250) panicked at server/src/lib.rs:28:9:
+   assertion `left == right` failed
+     left: [(Info, "hello, Mirren (player#1)")]
+    right: [(Info, "welcome, Mirren (player#1)")]
+   note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+   failures:
+       tests::on_join_writes_the_name_of_the_player
+
+   test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   ```
+
+   `left` is the log line of the hook. `right` is the value in the test.
+   Change `hello` to `welcome` again.
+
+</Steps>
+
+## The data that a test gives to the code
+
+| Data | Function of `ironlark::testing` |
+|---|---|
+| The players of the session | `set_players` |
+| The reply to a request that the code sends (refer to [Send requests to server code](/modding/messaging/requests/)) | `set_response` |
+| A signal, to the function of the mod for that signal (refer to [Send and get signals](/modding/messaging/signals/)) | `dispatch_signal` |
+## The output of the code that a test can read
+
+| Output of the code | Function of `ironlark::testing` |
+|---|---|
+| The log lines | `take_logs` |
+| The signals that the code sent | `take_signals` |
+| The requests that the code sent | `take_requests` |
+| The sounds that the code sent to `audio::play` | `take_plays` |
+| The commands of a gamemode that set the automatic spawn of bodies on or off (refer to [What a gamemode does](/modding/gamemodes/)) | `take_spawn_commands` |
+
+Each `take_` function gives the items of its list and removes them from the
+list. All the functions are in the
+[documentation of `ironlark::testing`](https://docs.rs/ironlark/0.3.0/ironlark/testing/).
+
+## The limits of a test
+
+A test shows the result of a hook that uses only the data from the test.
+
+- **A player is not in the session of the test.** `into_player` does not put
+  the player into the session. Thus `body` and the other functions of the
+  `Player` give the error
+  `player 1 is not in the session; give it with set_players`.
+- **No world.** Each function that reads or changes an entity gives the error
+  `world verbs need a session; run inside the host` (refer to
+  [Add and remove entities](/modding/world/entities/)).
+- **No cause.** `cause()` on a `Context` from `context` gives an error.
+- **Values that are not from a session.** `map::spawn_points` gives one point
+  at `(0, 0, 0)`. The functions of `spatial` give an empty result. The
+  functions of `resolve`, for example `resolve::sound`, give a number for each
+  name, also for a name that no mod declares. `audio::play` always gives
+  `Ok`. Examine the output of the code, not these values.
+- **No other mods.** A signal goes to no other code. A reply from a different
+  mod comes only from `set_response`.
+- **Not all limits of a session.** A test has no limit on log lines and no
+  limit on signals in one tick (refer to
+  [Mod limits](/modding/limits/)). A test applies the limit
+  of bytes of one message, but not the smaller limit of a `NEWEST` signal.
+  The test keeps such a signal, and in a session `send` gives an error.
+- **A hook that waits.** If the hook waits for something that the SDK does
+  not give, the test stops with the message
+  `a native test future suspended; only a session can resume it`.
+
+## The command `ironlark-cli mod check`
+
+`ironlark-cli mod check` does not start the tests. It starts
+`cargo fmt --all --check` and `cargo clippy` for `wasm32-wasip2` (refer to
+[ironlark-cli command line](/reference/cli/)).

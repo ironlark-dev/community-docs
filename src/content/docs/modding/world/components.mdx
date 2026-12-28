@@ -1,0 +1,222 @@
+---
+title: "Change entity components"
+description: "Change a component of an entity in the server half of a mod, for all machines of the session."
+kind: how-to
+area: modding
+sidebar:
+  order: 4
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A component is a set of fields that the engine keeps on an entity (an item in the world of a session). The engine gives three components to entities: `transform` (the position), `material` (the color) and `label` (a line of text above the entity). Their fields are in [Engine components](/reference/components/). A mod can also declare components, for example for the quantity in a container.
+
+The server half of a mod writes components. The server half is the part of a mod that operates on the host, the machine that operates the session. The host sends the changes to the other machines of the session.
+
+Before you start, you must have:
+
+- The command-line tool `ironlark-cli` (refer to [Install ironlark-cli](/modding/cli/)).
+- The tools of Rust, with `wasm32-wasip2` (refer to [Make your first mod](/modding/first-mod/#before-you-start)).
+
+## Make a container that fills
+
+The mod `mirren:storage` puts two containers in the world. Each container holds a quantity from 0 to 4. When a player uses a container, its quantity increases by 1, and its color changes.
+
+<Steps>
+
+1. In the folder where you keep your mods, make the mod with only a server half:
+
+   ```sh
+   ironlark-cli mod create mirren:storage --realms server
+   ```
+
+   When the tool shows `create mirren/storage (y/n)`, push the Enter key.
+
+2. Replace the text of `mirren/storage/mod.toml` with this text:
+
+   ```toml
+   [mod]
+   version = "0.1.0"
+
+   [[declares.component]]
+   id = "contents"
+   fields = [{ id = "quantity", value = 0.0 }]
+
+   [[declares.archetype]]
+   id = "container"
+   shape = { kind = "box", size = [1.0, 1.0, 1.0] }
+   material.color = "#808080"
+   interact = true
+   ```
+
+   | Key | Effect |
+   |---|---|
+   | `[[declares.component]]` | The component `contents`. Its one field `quantity` has the start value `0`. |
+   | `[[declares.archetype]]` | The archetype `container` (a type of entity), a `box` of 1 m (refer to [Declare an entity type](/modding/world/archetypes/)). |
+   | `material.color` | The first color of each container. |
+   | `interact = true` | When a player uses a container, the engine starts the function `on_interact` of this mod (refer to [Let players use entities](/modding/world/interaction/)). |
+
+   The keys of a component are in [mod.toml keys](/modding/mod/manifest/#declarescomponent). A component can also be in the code of a half, in a `component` block of `ironlark::declares!`, with the same Rust names (refer to [mod.toml names in Rust](/modding/mod/declarations/#a-component-declared-in-code)).
+
+3. Replace the text of `mirren/storage/server/src/lib.rs` with this code:
+
+   ```rust
+   // `Context`, `Entity`, `Player`, `Rgba`, `SpawnPoint`, `Vec3`, `engine` and `map` come from the prelude.
+   use ironlark::server::prelude::*;
+
+   // The macro reads `../mod.toml`. It makes `protocol::archetype::Container`,
+   // and `protocol::contents::Quantity` for the field `quantity` of the component `contents`.
+   mod protocol {
+       ironlark::declares!();
+   }
+
+   use protocol::contents;
+   use std::collections::HashMap;
+
+   ironlark::server::hooks!(init, on_interact);
+
+   // The quantity in a full container.
+   const FULL: f32 = 4.0;
+
+   ironlark::state! {
+       // The quantity in each container, from its last write.
+       static QUANTITIES: HashMap<Entity, f32> = HashMap::new();
+   }
+
+   // Two containers, 2 m and 4 m from the first point where the engine can put the body of a player.
+   async fn init() {
+       let points = map::spawn_points().await;
+       let Some(first) = points.first() else {
+           log::error!("the map has no spawn point");
+           return;
+       };
+       for distance in [2.0, 4.0] {
+           let at = SpawnPoint {
+               position: Vec3::new(
+                   first.position.x + distance,
+                   first.position.y + 0.5,
+                   first.position.z,
+               ),
+               yaw: 0.0,
+           };
+           let container = match Entity::spawn(protocol::archetype::Container, at).await {
+               Ok(container) => container,
+               Err(e) => {
+                   log::error!("no container: {e}");
+                   continue;
+               }
+           };
+           // Before the first write, the read gives the start value 0.
+           match container.field(contents::Quantity).await {
+               Ok(quantity) => QUANTITIES.with_borrow_mut(|held| {
+                   held.insert(container, quantity);
+               }),
+               Err(e) => log::error!("no quantity: {e}"),
+           }
+       }
+   }
+
+   // A player used a container. Its quantity increases by 1, and its color shows the quantity.
+   async fn on_interact(
+       _ctx: Context,
+       _player: Player,
+       container: Entity,
+       _hit_point: Vec3,
+       _distance: f32,
+   ) {
+       let Some(quantity) = QUANTITIES.with_borrow_mut(|held| held.get(&container).copied()) else {
+           log::warn!("{container} has no known quantity");
+           return;
+       };
+       if quantity >= FULL {
+           log::info!("{container} is full");
+           return;
+       }
+       let quantity = quantity + 1.0;
+       if let Err(e) = container.set_field(contents::Quantity, quantity).await {
+           log::warn!("the quantity stays: {e}");
+           return;
+       }
+       QUANTITIES.with_borrow_mut(|held| {
+           held.insert(container, quantity);
+       });
+       // Grey when the container is empty, green when it is full.
+       let part = quantity / FULL;
+       let color = Rgba {
+           r: 0.5 - 0.4 * part,
+           g: 0.5 + 0.3 * part,
+           b: 0.5 - 0.4 * part,
+           a: 1.0,
+       };
+       if let Err(e) = container
+           .set_component(engine::Material)
+           .base_color(color)
+           .await
+       {
+           log::warn!("the color stays: {e}");
+       }
+   }
+   ```
+
+   | Call | Effect |
+   |---|---|
+   | `container.field(contents::Quantity)` | Reads one field. Before the first write, it gives the start value. |
+   | `container.set_field(contents::Quantity, quantity)` | Writes one field of the component `contents`. |
+   | `container.set_component(engine::Material).base_color(color)` | Writes the field `base_color` of the engine component `material`. The result of `set_component` has one method for each field of the component. |
+
+   Each read and each write is one call to the host. The mod keeps the quantity that it wrote in `QUANTITIES`, thus a use makes two calls and no read.
+
+4. In the folder `mirren/storage`, make the server half:
+
+   ```sh
+   ironlark-cli mod build
+   ```
+
+   The tool writes `storage_server.wasm` in the folder of `mod.toml`.
+
+5. Load the mod in a session (refer to [Load the mod in a session](/modding/first-mod/#load-the-mod-in-a-session)).
+
+6. Go near a container and look at it until `E` shows below the `+` in the middle of the screen.
+
+7. Push `E`. The color of the container changes. The other container keeps its first color.
+
+</Steps>
+
+## The values that each machine gets
+
+| Machine | The values that it gets |
+|---|---|
+| The host | The new value, at the write. |
+| A different machine in the session | The changed fields, from the host. Until that machine gets them, a read on it gives the value from before. |
+| A machine that connects after the write | The entity, then the last value of each field that a write changed. This is also correct for a player who goes out of the session and comes back. |
+
+- For a declared component and for `material`, the host sends only the fields that a write changes, also at the first write. A write that gives no field a new value sends no message.
+- A write changes only the entity that it names and, for `material`, the parts of that entity. A write on one container does not change the other container.
+
+The engine removes the values of an entity in these conditions:
+
+- The entity goes out of the world.
+- The server half of the mod that did the spawn of the entity stops with an error. The engine removes the entities of that mod. If the engine starts the server half again, `init` makes new containers with the start values.
+- The session ends. The engine removes all entities.
+
+## The values that a read gives
+
+- Each entity of the session has each component that a mod of the session declares, also an entity of a different mod. A write does not add the component.
+- Before the first write, a field has the value that the `start-values` key of the archetype in `mod.toml` gives it (refer to [mod.toml keys](/modding/mod/manifest/#declaresarchetype)). If the archetype gives no value, the field has the `value` of the field in the component.
+- The engine components are different. A write of `label` can add that component to an entity. A write does not add `transform` or `material`.
+- The server half and the client half can read each entity in the world of their machine. The client half is the part of a mod that operates on each machine, the host too. A read examines only that the entity is in the world (refer to [entity-reads](/reference/entity-reads/)).
+
+## The code that changes a component
+
+Only the server half can write. `ironlark-cli mod build` gives no error for a client half that writes a component, but the engine does not load that client half.
+
+A write that the host does not accept gives an error and changes no field:
+
+| Code | `ErrorKind` | Cause |
+|---|---|---|
+| 1 | `Refused` | The rule of who can change an entity does not let the mod write (refer to [Who can change entities](/modding/world/ownership/)). The rule always lets the mod that did the spawn of an entity write it. |
+| 3 | `NotDeclared` | No mod of the session declares the component. |
+| 8 | `Gone` | The entity is not in the world. |
+| 100 | `Other` | A value does not have the type of its field, or it does not obey the rules for values. |
+
+All the causes are in [entity](/reference/entity/#set-component).

@@ -1,0 +1,281 @@
+---
+title: "Install ironlark-cli"
+description: "Install the command-line tool `ironlark-cli` on Windows, Linux or macOS and make sure that it starts."
+kind: how-to
+area: modding
+sidebar:
+  order: 10
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+`ironlark-cli` is the command-line tool of Ironlark. It makes a new mod,
+compiles it and examines it. A mod is a folder with a `mod.toml` file and the
+files that Ironlark loads (refer to [For mod authors](/modding/)). The tool also
+sends a mod to the Ironlark platform, from which other persons get it (refer to
+[Publish a mod](/modding/publish/)).
+This page installs the tool on Windows, Linux or macOS. Rust is not necessary
+to start the tool (refer to
+[Rust is necessary to compile a mod](#rust-is-necessary-to-compile-a-mod)).
+
+The files of the newest release are on
+[the page of the newest release](https://github.com/ironlark-dev/ironlark-cli/releases/latest).
+In the commands on this page, `*` replaces the version number in the name of a
+file. Thus the folder of the file must not contain a file of a different
+version.
+
+## Install the tool
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+
+<Steps>
+
+1. From the newest release, get `ironlark-cli-*-x86_64-pc-windows-msvc.zip`
+   and `SHA256SUMS` into one folder. On an ARM machine, get
+   `ironlark-cli-*-aarch64-pc-windows-msvc.zip`.
+
+2. In PowerShell, in that folder, examine the `.zip` file:
+
+   ```powershell
+   (Get-FileHash ironlark-cli-*-x86_64-pc-windows-msvc.zip).Hash -eq (Select-String -Path SHA256SUMS -Pattern "x86_64-pc-windows-msvc.zip$").Line.Split(" ")[0]
+   ```
+
+   The command shows `True` for a correct file and `False` for an incorrect
+   file. On an ARM machine, replace `x86_64` with `aarch64` two times.
+
+3. Make the folder `%LOCALAPPDATA%\Programs\ironlark-cli`.
+
+4. Open the `.zip` file. Move `ironlark-cli.exe` from the folder in it into
+   the folder of step 3.
+
+5. Add the folder `%LOCALAPPDATA%\Programs\ironlark-cli` to `Path` for your
+   account. The Start menu item "Edit environment variables for your account"
+   opens the window for `Path`.
+
+6. Open a new PowerShell window and make sure that the tool starts:
+
+   ```powershell
+   ironlark-cli --version
+   ```
+
+   The tool shows one line: its name `ironlark-cli` and its version number.
+
+</Steps>
+
+The tool has no signature. If Windows shows "Windows protected your PC" when
+the tool starts, select "More info", then "Run anyway".
+
+  </TabItem>
+  <TabItem label="Linux">
+
+For Debian, Ubuntu, Fedora, openSUSE, Alpine and Arch Linux, use a package.
+For a different Linux system, use the compressed file or Nix.
+
+**With a package**
+
+<Steps>
+
+1. From the newest release, get the `.deb`, `.rpm`, `.apk` or `.pkg.tar.zst`
+   file for your system.
+
+2. In the folder of the file, install the package with the command for your
+   system. If the command stops before it installs the package, type `y`.
+
+   | System | Command |
+   |---|---|
+   | Debian, Ubuntu | `sudo apt install ./ironlark-cli_*_amd64.deb` |
+   | Fedora | `sudo dnf install ./ironlark-cli-*-1.x86_64.rpm` |
+   | openSUSE | `sudo zypper install --allow-unsigned-rpm ./ironlark-cli-*-1.x86_64.rpm` |
+   | Alpine | `sudo apk add --allow-untrusted ./ironlark-cli_*_x86_64.apk` |
+   | Arch Linux | `sudo pacman -U ./ironlark-cli-*-1-x86_64.pkg.tar.zst` |
+
+   On an ARM machine, replace `amd64` with `arm64`, and `x86_64` with
+   `aarch64`.
+
+3. Make sure that the tool starts:
+
+   ```sh
+   ironlark-cli --version
+   ```
+
+   The tool shows one line: its name `ironlark-cli` and its version number.
+
+</Steps>
+
+The packages have no signature. Thus `zypper` and `apk` must have the option
+in the command.
+
+**With the compressed file**
+
+<Steps>
+
+1. From the newest release, get
+   `ironlark-cli-*-x86_64-unknown-linux-musl.tar.gz` and `SHA256SUMS` into one
+   folder.
+
+2. In that folder, examine the `.tar.gz` file:
+
+   ```sh
+   grep -- '-x86_64-unknown-linux-musl.tar.gz$' SHA256SUMS | sha256sum -c
+   ```
+
+   The command shows `OK` for a correct file and `FAILED` for an incorrect
+   file.
+
+3. Put the program from the `.tar.gz` file into `~/.local/bin`:
+
+   ```sh
+   tar -xzf ironlark-cli-*-x86_64-unknown-linux-musl.tar.gz
+   mkdir -p ~/.local/bin
+   install -m 0755 ironlark-cli-*-x86_64-unknown-linux-musl/ironlark-cli ~/.local/bin/
+   ```
+
+4. If `echo $PATH` does not show `.local/bin`, add it to `PATH`. For `bash`,
+   do this command:
+
+   ```sh
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+   ```
+
+   For `zsh`, replace `~/.bashrc` with `~/.zshrc`. For `fish`, do
+   `fish_add_path ~/.local/bin`.
+
+5. Open a new command-line window and make sure that the tool starts:
+
+   ```sh
+   ironlark-cli --version
+   ```
+
+   The tool shows one line: its name `ironlark-cli` and its version number.
+
+</Steps>
+
+On an ARM machine, replace `x86_64` with `aarch64` in each command. The
+program uses no library of the system. It operates on Linux with an `x86_64`
+or an ARM 64-bit CPU.
+
+**With Nix**
+
+<Steps>
+
+1. Install the tool:
+
+   ```sh
+   nix --extra-experimental-features 'nix-command flakes' profile add github:ironlark-dev/ironlark-cli
+   ```
+
+   Nix compiles the tool from the newest source code of its repository, not
+   from a release.
+
+2. Make sure that the tool starts:
+
+   ```sh
+   ironlark-cli --version
+   ```
+
+   The tool shows one line: its name `ironlark-cli` and its version number.
+
+</Steps>
+
+  </TabItem>
+  <TabItem label="macOS">
+
+<Steps>
+
+1. From the newest release, get `ironlark-cli-*-aarch64-apple-darwin.tar.gz`
+   and `SHA256SUMS` into one folder. On a Mac with an Intel CPU, get
+   `ironlark-cli-*-x86_64-apple-darwin.tar.gz`.
+
+2. In Terminal, in that folder, examine the `.tar.gz` file:
+
+   ```sh
+   grep -- '-aarch64-apple-darwin.tar.gz$' SHA256SUMS | shasum -a 256 -c
+   ```
+
+   The command shows `OK` for a correct file and `FAILED` for an incorrect
+   file. On an Intel CPU, replace `aarch64` with `x86_64`.
+
+3. Put the program from the `.tar.gz` file into `~/.local/bin`:
+
+   ```sh
+   tar -xzf ironlark-cli-*-apple-darwin.tar.gz
+   mkdir -p ~/.local/bin
+   install -m 0755 ironlark-cli-*-apple-darwin/ironlark-cli ~/.local/bin/
+   ```
+
+4. If `echo $PATH` does not show `.local/bin`, add it to `PATH`. For `zsh`,
+   which macOS uses if you did not select a different one, do this command:
+
+   ```sh
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+   ```
+
+   For `fish`, do `fish_add_path ~/.local/bin`.
+
+5. Open a new Terminal window and make sure that the tool starts:
+
+   ```sh
+   ironlark-cli --version
+   ```
+
+   The tool shows one line: its name `ironlark-cli` and its version number.
+
+</Steps>
+
+The tool has no signature. If macOS does not start it, remove the mark
+`com.apple.quarantine` from the program. Then do step 5 again:
+
+```sh
+xattr -d com.apple.quarantine ~/.local/bin/ironlark-cli
+```
+
+With Nix, install the tool with this command:
+
+```sh
+nix --extra-experimental-features 'nix-command flakes' profile add github:ironlark-dev/ironlark-cli
+```
+
+Nix compiles the tool from the newest source code of its repository, not from
+a release.
+
+  </TabItem>
+</Tabs>
+
+## Rust is necessary to compile a mod
+
+`ironlark-cli mod create` makes a new mod. No other program is necessary for
+it. `ironlark-cli mod build` and `ironlark-cli mod check` use Rust. These parts
+are necessary for them:
+
+- Rust from [rustup](https://rustup.rs).
+- `wasm32-wasip2`, with which Rust compiles code to WebAssembly. The code of a
+  mod is WebAssembly code.
+- The components `rustfmt` and `clippy`. `mod check` uses them.
+
+```sh
+rustup target add wasm32-wasip2
+rustup component add rustfmt clippy
+```
+
+If Rust or `wasm32-wasip2` is not installed, the two commands stop. The first
+line of the message is one of these lines:
+
+```text
+error: Rust is not installed: see https://rustup.rs
+error: the `wasm32-wasip2` target is not installed: run `rustup target add wasm32-wasip2`
+```
+
+To compile a mod, refer to [Make your first mod](/modding/first-mod/).
+
+## Get a newer version
+
+| How you installed the tool | How to get a newer version |
+|---|---|
+| With a package | Get the newer package and install it with the same command. |
+| With Nix | Do `nix --extra-experimental-features 'nix-command flakes' profile upgrade ironlark-cli`. |
+| From the compressed file, in `~/.local/bin` or `%LOCALAPPDATA%\Programs\ironlark-cli` | Do `ironlark-cli self update`. |
+| From the compressed file, in a different folder | Replace the program with the newer one. `ironlark-cli self update` does not change it. |
+
+For all of `ironlark-cli self update`, refer to
+[ironlark-cli command line](/reference/cli/#self-update).

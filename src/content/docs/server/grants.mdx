@@ -1,146 +1,146 @@
 ---
-title: "Granting authority over other mods' entities"
-description: "Mods own what they create. A grant is how a cleanup or moderation mod reaches what it did not create."
+title: "Give mods more rights"
+description: "Write a row in the table `[grants]` to let one mod change or remove the entities that other mods added."
 kind: how-to
 area: server
 sidebar:
-  label: "Grants"
   order: 5
 ---
 
-import { Aside } from '@astrojs/starlight/components'
+import { Steps } from '@astrojs/starlight/components';
 
-A mod can act on the entities it created, and on instances of archetypes it ships.
-It cannot touch another mod's entities. That default is what stops a decoration mod
-from moving your props around, and it needs no configuration from you.
+An entity is an item in the world of a session. The mod that adds an entity can change it and remove it. A different mod can change or remove it only in some conditions (refer to [Who can change entities](/modding/world/ownership/)).
 
-Some mods legitimately need more: a round janitor that clears props at the end of a
-match, or a moderation tool that removes one griefer's prop. Those act on entities
-whose creators have never heard of them, so no two mods can arrange it between
-themselves — you decide it, in `config/server.toml`.
+A row in the table `[grants]` of the configuration file of a session lets one mod change or remove the entities that other mods added. For example, a mod that cleans the world must have such a row.
 
-If you run none of those, you never touch this page.
+## Before you start
 
-## A grant
+- You start `ironlark-game` as the host with a configuration file that you made (refer to [Set mods in server.toml](/server/enabled-mods/)). The configuration file is the file that the option `--config` gives. With no `--config`, it is `config/server.toml` of the install.
+- The two mods are in the session. In the example, `mirren:sweeper` changes and removes the entities of `mirren:props`.
 
-```toml
-[[grants.rule]]
-to    = "acme:janitor"
-verbs = ["read", "remove"]
-over  = "owner:*"
-```
+## Write the rows
 
-That mod may now look at and remove any entity any mod created, for this session.
+<Steps>
 
-Three fields, and all three are required:
+1. Open the file `logs/host.log` in the folder where you started `ironlark-game`.
 
-| Field | Means |
+2. Find the lines in which the engine rejected a function of the mod. The lines have these forms:
+
+   ```text
+   DEBUG ironlark::entity: <function> refused on entity <number>: it is owned by '<owner>'; a mod reaches what it spawned or an instance of an archetype it declares<end>, and anything else needs a [grants] row naming it mod_id=<mod>
+   DEBUG ironlark::entity: despawn refused on entity <number>: '<owner>' spawned it; only its spawner, or a mod a [grants] row lets remove it, may despawn it mod_id=<mod>
+   ```
+
+   `<mod>` is the mod that started the function. `<owner>` is the mod that added the entity. `<end>` is empty, or it names acts of a player.
+
+   These lines have the level `DEBUG`. The file `logs/host.log` always records them, but the command window does not show them. A rejected `enter-state-of-each` writes no message.
+
+3. Open the configuration file of the session.
+
+4. At the end of the file, add one row for each mod and each value of `over`:
+
+   ```toml
+   [[grants.rule]]
+   to = "mirren:sweeper"
+   verbs = ["remove"]
+   over = "owner:*"
+
+   [[grants.rule]]
+   to = "mirren:sweeper"
+   verbs = ["write"]
+   over = "owner:mirren:props"
+   ```
+
+   Each row starts with the line `[[grants.rule]]`. Write `<mod>` in `to`. Write `<owner>` after `owner:`, or write `owner:*` for all mods. Row 1 lets `mirren:sweeper` remove the entities that each mod added. Row 2 lets `mirren:sweeper` change the entities that `mirren:props` added.
+
+5. Stop `ironlark-game`.
+
+6. Start `ironlark-game` again with the same options. The engine reads the configuration file only when `ironlark-game` starts.
+
+7. In `logs/host.log`, find the messages with `ironlark::grants`. On Linux, the command window also shows them. On Windows, it shows no message (refer to [Problems with a mod](/modding/troubleshooting/)).
+
+   The gamemode is the one mod that the session selects from its mods with `roles = ["gamemode"]` in `mod.toml`. With the gamemode `mirren:arena`, the log gives these lines. The time at the start of each line is not shown:
+
+   ```text
+    INFO ironlark::grants: grant: 'mirren:sweeper' may remove over owner:* (from row 1)
+    INFO ironlark::grants: grant: 'mirren:sweeper' may write over owner:mirren:props (from row 2)
+    INFO ironlark::grants: grant: 'mirren:arena' may remove over owner:* (from the gamemode role)
+    INFO ironlark::grants: grant: no grant moves, reads, names or destroys a player's body — a body takes only declared decoration rows, and control is the gamemode's alone
+   ```
+
+   Each `(from row <n>)` line is a row that the engine accepted. The engine counts the rows from 1, in the sequence of the file.
+
+8. Compare each ID in the `grant:` lines with the IDs in the line `enabled:` of the log. They must be the same.
+
+   The line `enabled:` gives each mod of the session as `<author>:<mod>@<version>`. A row uses only the text before `@`.
+
+</Steps>
+
+## The keys of a row
+
+Each row must have the three keys, and no other key.
+
+| Key | Value |
 |---|---|
-| `to` | The mod this is granted to, by its full `author:mod` id. |
-| `verbs` | What it may do: any of `read`, `write`, `remove`. |
-| `over` | Whose entities: `owner:*` for every mod's, or `owner:<author:mod>` for one mod's. |
+| `to` | The ID of the mod that gets the permission, in the form `<author>:<mod>`, with no version. |
+| `verbs` | A list with `"write"`, `"remove"`, or the two words. |
+| `over` | `"owner:*"` for the entities of all mods. `"owner:<author>:<mod>"` for the entities of one mod. |
 
-The granularity is the mod, because authority is exercised by running code, and
-anything coarser would hand a whole suite whatever its author needed for one member
-of it.
+A row applies only to an entity that a mod added, and only when `over` gives that mod or all mods. A body is an entity that the engine moves on the ground, or that a player controls. An example is the body that the engine gives each player.
 
-## The three verbs
-
-| Verb | Lets the mod |
+| Word in `verbs` | Functions that the mod can start on that entity |
 |---|---|
-| `read` | Look at another mod's entities — read their components, resolve their parts. |
-| `write` | Change them: move them, recolour them. |
-| `remove` | Delete them. |
+| `write` | `set-component`, `show-model`, `play-animation`, `enter-state`, `enter-state-of-each`, `set-facing`. For the gamemode also `control` of an entity that is not a body. |
+| `remove` | `despawn` |
 
-They are separate because the mods that need them need different ones. A janitor
-needs `remove` and little else. Grant the narrowest set that makes the mod work.
+With a `write` row, `set-component` changes only a component that the entity has. It does not add a component.
 
-<Aside type="caution" title="read and remove are not interchangeable">
-A cleanup mod granted only `read` will find every prop and delete none of them, and
-it may not say so clearly. If a janitor appears to do nothing, check that its row
-lists `remove`.
-</Aside>
+A mod can read each entity with no row. The gamemode can remove the entities of all mods with no row, the same as with a `remove` row with `over = "owner:*"`. It cannot change them with no row.
 
-## Narrowing it
+## Permissions that no row gives
 
-`owner:*` covers every mod's entities. To confine a grant to one mod's, name that
-mod after the `owner:` prefix:
+- A change or a removal of a body, or of an entity on a body.
+- A change or a removal of an entity that no mod added, for example the content of the map.
+- The functions `control` and `release` for a mod that is not the gamemode.
+- The function `set-id` on an entity of a different mod.
 
-```toml
-[[grants.rule]]
-to    = "acme:janitor"
-verbs = ["remove"]
-over  = "owner:bree:props"
-```
+To stop the access of one mod to bodies, use a different table (refer to [Disable parts of a mod](/server/mod-settings/)).
 
-There is no exclusion list — no way to say "everything except". One row's effect
-would then depend on rows elsewhere in the file, and any mod installed later would
-fall outside everybody's exclusions and be quietly reachable. Listing the owners you
-mean is more typing and says what it does.
+## When a row is not correct
 
-## What a grant can never do
-
-- **Reach a player's body.** No grant moves, reads or deletes one, whatever it says.
-  The widest row you can write does not touch players, and there is no scope word
-  for bodies to write at all. The one thing a body takes — decoration rows such as a
-  label — is not a grant: the mod declares the row in its own
-  [manifest](/modding/mod/manifest/), and enabling the mod is the permission.
-- **Take a player over.** Control belongs to the session's gamemode alone; there
-  is no setting for it.
-- **Rename another mod's entities.** Naming is not in the grant vocabulary, so no
-  row can produce it.
-
-## The gamemode already has one
-
-The mod holding the gamemode role may read and remove any mod's entities without a
-row, because clearing the field at the end of a round is the session's own business,
-and holding the role is already your decision — `[session] gamemode`, or being the
-only candidate. It is never granted `write`, so it can clear another mod's props but
-not silently rewrite them.
-
-Swapping which mod is the gamemode moves that authority with it, so there is nothing
-to keep in step.
-
-## Checking it
-
-The server states the policy it resolved at session start, one line per grant with
-the row it came from. In `logs/host.log`:
-
-```
-grant: 'acme:janitor' may read,remove over owner:* (from row 1)
-grant: 'ironlark:freeroam' may read,remove over owner:* (from the gamemode role)
-grant: no grant moves, reads, names or destroys a player's body — a body takes only declared decoration rows, and control is the gamemode's alone
-```
-
-With no `[grants]` section at all:
-
-```
-grants: none; no mod may touch another mod's entities
-```
-
-Every refused call is logged too, naming who asked, whose entity it was, and what
-was missing — so a mod that swallows its own errors cannot hide the problem from
-you.
-
-## When it goes wrong
-
-Rows are numbered as you count them, so every message names the row you would edit.
-
-| What you see | Cause |
+| Problem | Result |
 |---|---|
-| `[grants] row 1, over: 'bree:props' is not a scope; write 'owner:*' for every mod's entities, or 'owner:<author:mod>' for one mod's` | The `over` field is malformed — here, a missing `owner:` prefix. The session refuses to start. |
-| `[grants] row 1 grants 'acme:janitor' nothing; give it verbs or delete the row` | `verbs` is empty. The session refuses to start. |
-| `[grants] row 2 names 'acme:janitor', which this session does not run; the row is ignored` | A warning, not a refusal: the row is dropped for this session. Either the mod is not enabled, or the id is wrong — check it against the session's load-order line. |
-| A mod reports refusals you expected the grant to cover | Compare the verb in the refusal against the row's `verbs`, and the owner against `over`. |
+| A word in `verbs` other than `write` and `remove`. A key other than `to`, `verbs` and `over`. A row with one of these keys missing. | `ironlark-game` stops before the session, with the exit code 1. |
+| `verbs = []`. A value of `over` that is not `owner:*` or `owner:` with an ID. | The session does not start, and `ironlark-game` stops. |
+| `to` gives a mod that the session does not enable, or an ID with a version. | The engine ignores the row and writes a message with `WARN`. The session starts. |
+| An incorrect ID after `owner:` | The engine gives no message, and the row gives no permission. The ID in the `grant:` line is not in the line `enabled:`. |
 
-A malformed row stops the session on purpose. Starting with a policy you did not
-write is worse than not starting: a janitor you believe is running and is not gets
-noticed a week later, by which time the map is full. A row naming a mod that is not
-running is only a warning, so disabling one mod never forces an edit to a second
-section.
+The time at the start of the lines in this section is not shown.
 
-## Changing it
+With `verbs = ["read", "remove"]`, the engine gives this message. `<file>` is the value of `--config`. `<line>` and `<column>` give the location of the word in the file:
 
-Grants resolve when a session starts, so edit the file and host again. They do not
-change mid-session — a mod that lost `remove` halfway through a sweep would leave
-the field half cleared.
+```text
+ERROR ironlark_game: invalid <file>: TOML parse error at line <line>, column <column>
+  |
+<line> | verbs = ["read", "remove"]
+  |          ^^^^^^
+unknown variant `read`, expected `write` or `remove`
+```
+
+With `verbs = []` in row 1:
+
+```text
+ERROR ironlark_game::plugins::modding::plugin::content: [grants] row 1 grants 'mirren:sweeper' nothing; give it verbs or delete the row
+```
+
+With `over = "mirren:props"` in row 2:
+
+```text
+ERROR ironlark_game::plugins::modding::plugin::content: [grants] row 2, over: 'mirren:props' is not a scope; write 'owner:*' for every mod's entities, or 'owner:<author:mod>' for one mod's
+```
+
+With `to = "mirren:lights"` in row 3, and no `mirren:lights` in the session:
+
+```text
+ WARN ironlark::grants: [grants] row 3 names 'mirren:lights', which this session does not run; the row is ignored
+```

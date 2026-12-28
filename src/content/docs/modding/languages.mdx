@@ -1,103 +1,50 @@
 ---
-title: "Choosing a language"
-description: "A mod is a WebAssembly component, the gate is async exports on both sides, and the engine's own measurement says which toolchains pass it today."
+title: "Programming languages for mods"
+description: "This page tells which language has an SDK and a tool for a mod, and the contents that the file of a half must have."
 kind: explanation
 area: modding
 sidebar:
-  order: 30
+  order: 5
 ---
 
-The host loads a **WebAssembly component** implementing one of the two worlds
-in the contract (`server-mod`, `client-mod` — see
-[Realms and lifecycle](/modding/lifecycle/)). It does not inspect, and cannot
-tell, what produced the bytes. Nothing about the surface is Rust-specific by
-design; what narrows the choice in practice is a toolchain question, and this
-page is the honest state of it.
+Only Rust has an SDK (the Rust library `ironlark`) and a command-line tool (`ironlark-cli`) for a mod (refer to [Install ironlark-cli](/modding/cli/)). Code in a different language can operate as a mod only if its toolchain makes a file with the items in the second table. A toolchain is the compiler and the tools that make the `.wasm` file (a WebAssembly file) of a half.
 
-## The gate
+The code of a mod is in a server half, a client half or the two, and each half is one `.wasm` file (refer to [When mod code runs](/modding/lifecycle/)). The contract is the file `host.wit`: the functions that the engine and a mod give each other.
 
-Every function a mod exports is an `async func`, and most of what it imports
-is too. A toolchain therefore has to do three things at once: emit **async
-component exports**, handle a **resource** (the entity handle, owned and
-borrowed), and speak the component model's canonical ABI. Where a language
-fails below, it fails at a tool, not at the language.
+## The items for each language
 
-## What passes, measured
+| Item | Rust | A different language |
+|---|---|---|
+| The functions of the contract in the code | The SDK 0.3 on [crates.io](https://crates.io/crates/ironlark), for Rust 1.85 or a subsequent version | Bindings from `host.wit`, from a source other than Ironlark |
+| `ironlark-cli mod create`, `mod build` and `mod check` | Yes | No |
+| Tests with no engine | The module `ironlark::testing` (refer to [Test your mod code](/modding/testing/)) | No |
 
-The engine team built one mod per language, instantiated each against the same
-linker the game uses, and drove it through every export with suspension
-exercised deliberately. Eight toolchains pass, in two tiers.
+For a mod with no `Cargo.toml` in the folder of its `mod.toml`, `mod build` and `mod check` show this message and the folder:
 
-**Tier one — the tool owns suspension.** The author never touches the
-contract:
-
-- **Rust** — `wit-bindgen` and `.await`; the mistakes are unrepresentable.
-- **Lua 5.4** and **JavaScript** — an interpreter compiled into a shell
-  component that owns suspension, memory and the exports; the author writes
-  ordinary script.
-
-**Tier two — suspension is written by hand.** The contract is in the author's
-hands, and the same manual dance is required in each:
-
-- **Zig**, **C**, **C++** and **Go (TinyGo)** — all four work end to end.
-- **Python** sits here for a different reason: `componentize-py` handles the
-  contract cleanly, but it freezes the interpreter at build time and the
-  sandbox has no filesystem, so every import must execute at module scope — a
-  trap that only running the mod catches.
-
-Artifact size spans three orders of magnitude across that list, from tens of
-kilobytes for Zig to tens of megabytes for Python, which ships its interpreter
-inside every mod.
-
-Not reachable today, each blocked at a tool rather than refused by the host:
-the standard Go toolchain, C#, JavaScript through the standard componentizer,
-C++ through its own bindings generator, Kotlin and Java.
-
-## The shipped path
-
-The Rust SDK is the toolchain that exists as a product — the reference mods
-use it, and every code example on this site is written against it:
-
-```toml
-[dependencies]
-ironlark = "0.2"
+```
+error: no code this tool can build: a Rust mod has a Cargo.toml beside its mod.toml
+  at /home/mirren/mods/mirren/door-lock
 ```
 
-Building a component needs the `wasm32-wasip2` target:
+## The contents of the file of a half
 
-```sh
-rustup target add wasm32-wasip2
-cargo build --release --target wasm32-wasip2
-```
+| Item | The necessary contents | With no such item |
+|---|---|---|
+| Type of file | A WebAssembly component (the component model of WebAssembly). | The half does not load. |
+| World | `server-mod` for the server half, `client-mod` for the client half: the imports and the exports in `host.wit`. | The half does not load. |
+| Exports | Each function of `server-api` or `client-api`. Each one is an `async func`: a function that can stop until the engine gives a result, and then continue. Five of them get a `borrow<player>` (a resource). | The half does not load. A half with an export that has the `async` option and no `callback` function also does not load. |
+| Imports | Only the interfaces of the world, and the WASI interfaces `cli`, `clocks`, `filesystem`, `io`, `random` and `sockets`. The engine has WASI 0.2.12, and WASI 0.3.0 with no `io`. | A file that imports a different interface (for example `wasi:http`) does not load. |
+| The function `init` | The engine starts `init` when it loads the half. | If `init` stops with an error, the half does not load. |
+| The section `ironlark-hooks` | The names of the hooks (the functions that the engine starts) that the half has, but not `on_signal` and `on_request`. | The half does not load. |
+| Memory | Each memory of the file is 128 MiB or less, or the limit `memory_mb` of the host (refer to [server.toml keys](/server/configuration/)). The other limits of the file are on a different page (refer to [Mod limits](/modding/limits/)). | A file with a larger start memory does not load. |
+| Name of the file | `<name>_server.wasm` or `<name>_client.wasm`, in the folder of `mod.toml`. `<name>` is the part after the `:` in the ID of the mod, with `_` for each `-`: `mirren:door-lock` has `door_lock_server.wasm`. | The half does not load. |
+| `protocol.pb`, for a mod with signals or requests (refer to [Signals and requests](/modding/messaging/)) | A `FileDescriptorSet` of Protocol Buffers, made from `protocol.proto` with its imports (refer to [protocol.proto format](/modding/mod/protocol-schema/)). Only `mod build` writes this file, and only for a Rust mod. | The mod has no signals and no requests. |
 
-The same handlers run natively under `cargo test`, with no game present.
+A mod in a different language declares its components in `mod.toml` (refer to [Change entity components](/modding/world/components/)).
 
-The Lua and JavaScript shells were built to measure the tier, not to ship:
-building one requires a C toolchain, which is exactly what a script author
-must never need. Distributing prebuilt shells is designed and not built — see
-[the roadmap](/roadmap/).
+## The location of the contract
 
-When a second toolchain ships as a product, the pages that depend on the
-toolchain — installing, [limits](/modding/limits/),
-[troubleshooting](/modding/troubleshooting/) — will carry a section per
-language, written in that language's own words, rather than one text with
-tabs.
+- On this site: [`host.wit`](/host.wit).
+- In the source of the SDK on GitHub: [`ironlark/wit/host.wit`](https://github.com/ironlark-dev/ironlark-rust/blob/v0.3.0/ironlark/wit/host.wit).
 
-## What crosses the boundary
-
-Payloads between mods and between a mod's halves are protobuf messages,
-declared in the mod's own `protocol.proto` — see
-[The protocol schema](/modding/mod/protocol-schema/). That is what keeps the
-surface language-neutral in practice and not only in principle: a schema
-compiles for any language with a protobuf library, and the host reads the
-declarations from the compiled schema without running any code.
-
-## Trying another toolchain
-
-The pieces are the same ones Rust uses: the contract (`host.wit`, shipped with
-the engine), a bindings generator for your language that targets the component
-model and can emit async exports, and output named `<mod>_server.wasm` or
-`<mod>_client.wasm` beside the manifest, with each `-` of the mod name written
-as `_`. The generator is where you will find
-out whether your toolchain is ready — and if it is, that is worth reporting,
-because it moves a row of the table above.
+The package of the contract is `ironlark:host@0.1.0`. The comment that starts with "The `.wasm` file of a half has the section" gives the full form of the section `ironlark-hooks`. Each interface has a page (refer to [Reference](/reference/)).

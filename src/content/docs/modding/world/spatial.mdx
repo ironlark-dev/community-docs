@@ -1,0 +1,179 @@
+---
+title: "Find ground and entities"
+description: "Find the ground below a point and the entities near a point from the server half of a mod."
+kind: how-to
+area: modding
+sidebar:
+  order: 8
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+The server half of a mod can find the items at a position in the world with two tests. The server half is the part of a mod that operates on the host, the machine that operates the session (refer to [When mod code runs](/modding/lifecycle/)). An item is the map or an entity. An entity is an object in the world that the engine knows by one number.
+
+- A line test, `spatial::raycast`, gives the first item that a line touches.
+- A shape test, `spatial::intersections`, gives each item that a shape touches.
+
+For all the values, limits and errors of the two tests, refer to [spatial](/reference/spatial/).
+
+Before you start, do the steps of your first mod (refer to [Make your first mod](/modding/first-mod/)).
+
+## Make a mod that finds the ground and the items near it
+
+The mod `mirren:ground` finds the ground below the first spawn point of the map with a line test. Then it finds the items near that ground with a shape test. A spawn point is a point where the engine can put the body of a player. A body is an entity that the engine moves on the ground, or that a player controls (refer to [entity](/reference/entity/)).
+
+<Steps>
+
+1. In the folder where you keep your mods, make a mod with only a server half:
+
+   ```sh
+   ironlark-cli mod create mirren:ground --realms server
+   ```
+
+2. When the tool shows `create mirren/ground`, push the Enter key.
+
+3. Replace the text of `mirren/ground/server/src/lib.rs` with this code:
+
+   ```rust
+   // This import gives each name in this file, but not `log`. `Cargo.toml` gives `log`.
+   use ironlark::server::prelude::*;
+
+   // The state of the two tests, which the mod does one time.
+   #[derive(Clone, Copy, PartialEq)]
+   enum Tests {
+       Looking,
+       Done,
+   }
+
+   ironlark::state! {
+       static TESTS: Tests = Tests::Looking;
+   }
+
+   ironlark::server::hooks!(on_join);
+
+   const DOWN: Vec3 = Vec3::new(0.0, -1.0, 0.0);
+
+   async fn on_join(_ctx: Context, _player: Player) {
+       if TESTS.get() == Tests::Done {
+           return;
+       }
+       let Some(point) = map::spawn_points().await.into_iter().next() else {
+           log::warn!("the map has no spawn point");
+           return;
+       };
+       let p = point.position;
+       let above = Vec3::new(p.x, p.y + 10.0, p.z);
+
+       // The line goes down from 10 m above the point and touches only the map.
+       let ground = match spatial::raycast(above, DOWN, 50.0)
+           .exclude_every_entity()
+           .await
+       {
+           Ok(Some(ground)) => ground,
+           Ok(None) => {
+               log::warn!("no ground in the 50 m below the point");
+               return;
+           }
+           Err(e) => {
+               log::warn!("no ground: {e}");
+               return;
+           }
+       };
+       log::info!(
+           "ground {:.2} m below the start of the line",
+           ground.distance
+       );
+
+       // A `Shape::Sphere` with its middle 1 m above the ground and its surface 5 m from it.
+       let g = ground.position;
+       let centre = Vec3::new(g.x, g.y + 1.0, g.z);
+       let found = match spatial::intersections(Shape::Sphere(5.0), centre, Quat::IDENTITY).await {
+           Ok(found) => found,
+           Err(e) => {
+               log::warn!("no shape test: {e}");
+               return;
+           }
+       };
+       TESTS.set(Tests::Done);
+       let (mut bodies, mut entities, mut has_map) = (0, 0, false);
+       for object in &found {
+           match object {
+               PhysicsObject::Player { .. } => bodies += 1,
+               PhysicsObject::Entity(_) => entities += 1,
+               PhysicsObject::MapGeometry => has_map = true,
+               // `PhysicsObject` is `#[non_exhaustive]`, thus a `match` must have `_`.
+               _ => {}
+           }
+       }
+       log::info!(
+           "items near the ground: {}; bodies of players: {bodies}; other entities: {entities}; map: {has_map}",
+           found.len()
+       );
+   }
+   ```
+
+   | Code | Effect |
+   |---|---|
+   | `hooks!(on_join)` | A hook is a function of the mod that the engine starts. It starts `on_join` when a player comes into the session. |
+   | `TESTS` | One value for the session. After `Tests::Done`, `on_join` does no test. |
+   | `ground.distance` | The length of the line to the touch. A length of 1 is 1 m. `ground.position` is the point of the touch. |
+   | `PhysicsObject` | `Player` is a body that a player controls. `Entity` is a different entity. `MapGeometry` is the map. |
+
+4. Go into `mirren/ground` and make the mod:
+
+   ```sh
+   cd mirren/ground
+   ironlark-cli mod build
+   ```
+
+   The tool puts the file `ground_server.wasm` adjacent to `mod.toml`.
+
+5. Examine the mod:
+
+   ```sh
+   ironlark-cli mod check
+   ```
+
+   When the mod has no defect, the last line is `mirren:ground is ready`.
+
+6. Put a copy of `mod.toml` and `ground_server.wasm` into `assets/workshop/mirren/ground` in the folder of `ironlark-game`.
+
+7. If `config/server.toml` in the folder of `ironlark-game` has the list `mods`, add `"mirren:ground"` to it.
+
+8. Start `ironlark-game` from a command line, as the host of a session, with the command of your first mod.
+
+9. In the file `logs/host.log`, in the folder where you start `ironlark-game`, find the messages with `mirren:ground` (refer to [Problems with a mod](/modding/troubleshooting/)).
+
+</Steps>
+
+The log of a session on a test machine had these messages. The time at the start of each message is not shown here.
+
+```text
+ INFO ironlark::mod: ground 15.00 m below the start of the line mod_id="mirren:ground"
+ INFO ironlark::mod: items near the ground: 2; bodies of players: 0; other entities: 1; map: true mod_id="mirren:ground"
+```
+
+| Text | The cause |
+|---|---|
+| `ground 15.00 m below` | The spawn point of that map is 5 m above the ground. |
+| `other entities: 1` | A different mod put a body at the spawn point when the player came in. No player controlled it at the time of the test. |
+
+## Do a test after the map is in the world
+
+- Do not do a test in the hook `init`. The engine can start `init` before the map is in the world. Then a line test touches no ground.
+- The engine starts `on_join` for the player of the host after the map is in the world. When a player comes in from a different machine, the engine starts `on_join` with no check of the map of the host. Thus, if a test gives no result, `TESTS` stays `Tests::Looking`, and the next `on_join` tries again.
+
+## The time of one test
+
+- A hook that does a test continues only after the engine gives the result in a frame of the host. A frame is one cycle of the work of a machine on its world.
+- While a hook waits, the engine starts no other hook of the mod. The engine starts `on_tick` at each tick, one step of the time of the world. If more ticks come while a hook waits, the mod gets only the newest tick.
+
+Thus, do a test only when the mod must have a new result. To know when a body goes into an area and out of it, do not do a shape test at each tick. Use the key `contact` of an archetype and the hook `on_contact` (refer to [React when entities touch](/modding/world/contact/)).
+
+## The items that a line and a shape touch
+
+- A line or a shape touches only an item with a collider, the shape with which the engine finds a touch. The keys of an archetype give its collider (refer to [Declare an entity type](/modding/world/archetypes/)).
+- A line also goes through the collider of an entity of an archetype with `solid = false` and no `interact`.
+- A line that starts in the collider of a body touches that body with `distance` 0. Thus a line that starts in the body of the mod must give that body to `.exclude`.
+- Give values above 0 for the dimensions of a shape.
+- To read or change an entity of a result, refer to [Add and remove entities](/modding/world/entities/).

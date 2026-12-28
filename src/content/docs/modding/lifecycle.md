@@ -1,363 +1,255 @@
 ---
-title: "How the engine operates a mod"
-description: "This page tells where the code of a mod operates, how the engine finds and loads that code, and which hooks the engine starts in it. It also gives the steps at the start and at the end of a session, and how the engine starts `on_tick`."
+title: "When mod code runs"
+description: "This page tells when the engine starts each hook of a mod, in which sequence, and when it stops the code of the mod."
 kind: explanation
 area: modding
 sidebar:
-  label: "How the engine operates a mod"
-  order: 20
+  order: 18
 ---
 
-The code of a mod is in WebAssembly components. Each component is one half of
-the mod. A mod can have two halves: a server half and a client half. A mod can
-also have only one half, or no half. A mod with no half contains only content,
-for example models, maps or sounds.
+The engine loads the code of a mod at the start of a session, and then starts the hooks of that code. A hook is a function of the mod that the engine starts at a specified time.
 
-The server half operates only on the host. The client half operates on the
-machine of each player and on the host.
+The host is the machine that operates the world. Each player connects to the host from a different machine. On each machine, a session starts when that machine goes into the world. The end of the session on that machine is when the machine goes out of the world. Thus, when a player connects after the host starts the world, the session of that machine starts at the time of the connection.
 
-## How the engine finds the code of a mod
+The code of a mod is in two parts, the halves:
 
-The engine finds the file of a half from the name of the mod. The name is the
-part of the mod ID after the colon, for example `watchman` in
-`ironlark:watchman`. For this mod, the engine examines these two locations for
-the file of the server half, in this sequence:
+| Half | The machine where it operates |
+|---|---|
+| The server half | The host only |
+| The client half | The machine of each player, and the host |
 
-1. `watchman_server.wasm`, in the same folder as `mod.toml`
-2. `target/wasm32-wasip2/release/watchman_server.wasm`.
+A mod can have the two halves, one half or no half. The engine loads a half only if the mod has the `.wasm` file of that half. If the mod has the folder `server` or `client` but no `.wasm` file for it, the log gives the `cargo` command that makes the file.
 
-The file of the client half has the name `watchman_client.wasm`. If the name of
-the mod contains `-`, the engine changes each `-` to `_` in the file name.
+## How the code of a mod names its hooks
 
-If the two files are available, the engine uses the first file. If the second
-file is newer, the engine also writes a message in the log. This message gives
-the locations of the two files.
+In Rust, a server half names its hooks in the line of code `ironlark::server::hooks!(...)`. A client half uses `ironlark::client::hooks!(...)`. Each name in the line is an `async fn` of the half with the same name.
 
-The engine loads a half only if it finds the file of that half. The manifest
-does not tell the engine which halves a mod has. If the engine finds no file for
-a half, it writes one of these messages in the log:
-
-- If the mod has no `server` folder, the message is `mod <id> has no server
-  half`. This message is not an error message.
-- If the mod has a `server` folder, the engine writes an error message. This
-  error message gives the `cargo` command that makes the file of the half.
-
-For the client half, the engine does the same steps with the `client` folder.
-
-## The imports that the code of a mod can use
-
-From the engine, a half can use only the imports of its `world` declaration
-and the WASI interfaces. The contract of the engine has one `world` declaration
-for each half: `server-mod` and `client-mod` (refer to
-[Interface reference](/reference/)). If an import is not in the `world`
-declaration of a half, that half cannot use it.
-
-For some imports, the engine also examines each change that a half tries to
-make. For example, the engine can reject a change to an entity of a different
-mod (refer to [Who may act on an entity](/modding/world/ownership/)).
-
-| | Server half | Client half |
-|---|---|---|
-| File | `<name>_server.wasm` | `<name>_client.wasm` |
-| Location | The host | The machine of each player, and the host |
-| Task | It changes the world. | It writes text on the screen of one player, starts sounds for that player, and sends requests. |
-| Imports | `log`, `resolve`, `content`, `event`, `player`, `session`, `audio`, `entity`, `spawn`, `map-api`, `signal`, `signal-to`, `spatial` | `log`, `resolve`, `content`, `event`, `session`, `audio`, `ui`, `signal`, `request` |
-| Exports | `server-api` | `client-api` |
-
-The imports of the two halves are not the same:
-
-- Only the server half has the [`entity`](/reference/entity/),
-  [`spawn`](/reference/spawn/) and [`spatial`](/reference/spatial/) imports.
-  Thus, a client half cannot add an entity to the world, move an entity, or
-  find the objects at a position in the world. All the changes that a mod
-  makes to the world come from its server half. The engine sends these changes
-  to the machines of the players.
-- Only the server half has the [`signal-to`](/reference/signal-to/) import.
-  With this import, the server half can send a signal to the machine of one
-  player.
-- Only the client half has the [`request`](/reference/request/) import. With
-  this import, a client half can send a request to the server half of the mod
-  that declares the request. The mod that declares the request can be a
-  different mod from the mod of the client half (refer to
-  [Requests: asking the authority](/modding/messaging/requests/)).
-- Only the client half has the [`ui`](/reference/ui/) import. With this import,
-  a client half can write text on the screen of its machine.
-- The two halves have the [`audio`](/reference/audio/) import. All players hear
-  a sound that a server half starts. Only the player on the machine of a client
-  half hears a sound that the client half starts.
-- The two halves have the [`signal`](/reference/signal/) import. The
-  declaration of each signal has an `audience`. The `audience` tells the engine
-  which half can send the signal and where the engine sends it.
-
-| `audience` | The half that can send the signal | The halves that can receive the signal |
-|---|---|---|
-| `SERVER_MODS` | A server half | The server halves on the host |
-| `CLIENT_MODS` | A client half | The client halves on the same machine |
-| `CLIENTS` | A server half | The client halves on each machine |
-
-Thus, a client half cannot send a signal to a different machine (refer to
-[Messaging](/modding/messaging/)).
-
-## The Rust traits for the code of a mod
-
-In the Rust SDK, each half has one trait: `ServerMod` for the server half and
-`ClientMod` for the client half. In Rust, a half is a type that has an `impl`
-block of that trait. The macro `export_server!` or `export_client!` exports
-that type. Each hook in the trait has a default body that is empty. Thus, the
-`impl` block contains only the hooks that the half uses. This server half uses
-only `on_tick`:
+This server half names three hooks:
 
 ```rust
+// `hooks!`, `Context` and `Player` come from this import.
 use ironlark::server::prelude::*;
 
-struct Mode;
+// The engine starts these three hooks of this half.
+ironlark::server::hooks!(init, on_join, on_tick);
 
-#[ironlark::hooks("../mod.toml")]
-impl ServerMod for Mode {
-    async fn on_tick(_ctx: Context, _dt: f32) {}
+async fn init() {
+    // `log` is in the `[dependencies]` of the `Cargo.toml` of the mod.
+    log::info!("lamp: ready");
 }
 
-ironlark::export_server!(Mode);
+async fn on_join(_ctx: Context, player: Player) {
+    log::info!("lamp: {player} came in");
+}
+
+async fn on_tick(_ctx: Context, _dt: f32) {}
 ```
 
-The manifest of this mod declares `on_tick` in its `[declares.server]`
-section. The manifest of `ironlark:watchman` has the same section:
+When Cargo makes the half, the `hooks!` line writes the names into the section `ironlark-hooks` of the `.wasm` file. The engine reads this section when it loads the half. The manifest `mod.toml` has no list of these hooks.
 
-```toml
-[declares.server]
-hooks = ["on_tick"]
+- If the `.wasm` file has no section `ironlark-hooks`, the engine does not load the half. The message in the log tells you to name the hooks with `hooks!`.
+- If the section gives a name that is not a hook of that half, the engine does not load the half.
+
+## The hooks that the engine can start
+
+The engine starts each hook only in the conditions of this table:
+
+| Hook | The engine starts it if |
+|---|---|
+| `init` | It loads the half. This hook has no condition. |
+| `on_join` and `on_leave` | The `hooks!` line names one of the two. Then the engine starts the two. |
+| `on_tick` and `on_control_changed` | The `hooks!` line names the hook. |
+| `on_interact` and `on_contact` | The `hooks!` line names the hook, and an archetype of the mod has `interact = true` or `contact = true`. |
+| `on_signal` | The half monitors a signal with `observe`. The `hooks!` line cannot name this hook. |
+| `on_request` | The protocol schema of the mod declares a request. The `hooks!` line cannot name this hook. |
+| An input hook | The manifest declares the hook, and the key `disabled-hooks` in the configuration file of that machine does not turn it off. Each machine reads the file on that machine, and the host does not send this key to other machines (refer to [Disable parts of a mod](/server/mod-settings/)). |
+
+These words have a special meaning on this page:
+
+- A tick is one step of the time of the world, 64 in each second.
+- An entity is an object in the world. An archetype is a type of entity that a mod declares in its manifest.
+- A signal is a message that a half sends to the halves that monitor it. A half monitors a signal with the function `observe` of the SDK (refer to [Send and get signals](/modding/messaging/signals/)).
+- A request is a message that a client half sends to a server half. The server half gives a result to the client half (refer to [Send requests to server code](/modding/messaging/requests/)).
+- The protocol schema of a mod is the file that declares its signals and requests (refer to [protocol.proto format](/modding/mod/protocol-schema/)).
+- An input hook is a hook of the client half that a key of the player starts. The manifest declares each input hook in its `input-hooks` list, and the `hooks!` line names its function (refer to [Handle key presses](/modding/presentation/input/)).
+
+When the engine reads the section of a half, it writes one message in the log for that half. The message has three parts:
+
+- `heard` gives the hooks that the engine starts.
+- `silent` gives each other hook, with its cause. `on_signal` and `on_request` are always in `silent`, with the condition that starts them: `fires for names this half subscribes to` and `fires when the schema owns a request`.
+- `declares` gives the input hooks. After an input hook that the host turned off, it gives `(disabled)`.
+
+The contract between the engine and a mod, [`host.wit`](/host.wit), writes each hook name with `-`, for example `on-join`. The Rust function has `_` in its name, for example `on_join`. Each hook other than `init` gets a `Context` first. In `ctx.raised_at`, the `Context` gives the tick on which the cause of the hook occurred. The full inputs of each hook are on the reference pages (refer to [server-api](/reference/server-api/) and [client-api](/reference/client-api/)).
+
+### Hooks of the server half
+
+| Hook | The engine starts it when |
+|---|---|
+| `init` | The half loads. It is the first hook of the half. |
+| `on_join` | A player comes into the session. |
+| `on_leave` | A player disconnects from the host. |
+| `on_tick` | A tick occurs. |
+| `on_interact` | A player uses an entity of an archetype that this mod declares with `interact = true`. |
+| `on_contact` | At the start and at the end of a touch. One side of the touch is an entity of an archetype that this mod declares with `contact = true`. |
+| `on_control_changed` | The body that a player controls changes. |
+| `on_signal` | The half gets a signal that it monitors. |
+| `on_request` | A client half sends a request that the protocol schema of this mod declares. |
+
+The engine starts `on_interact` and `on_contact` in the mod that declares the archetype, also when a different mod added the entity to the world.
+
+In the contract, `on-join` also gives `arrival`. The engine always gives `fresh`, and the Rust function `on_join` does not get this value. `on-leave` gives `reason`, and the engine always gives `quit`.
+
+### Hooks of the client half
+
+| Hook | The engine starts it when |
+|---|---|
+| `init` | The half loads. It is the first hook of the half. |
+| `on_tick` | A tick occurs. |
+| `on_signal` | The half gets a signal that it monitors. |
+| An input hook | The player pushes or releases a key of the hook, or the engine cancels a push. |
+
+The engine cancels a push when a menu opens or when the keys go to a different window. While a menu is open, a key starts no input hook.
+
+### Hooks that the engine does not start
+
+The `server-api` of the contract also has these hooks. The engine does not start them, and a `hooks!` line cannot name them:
+
+`on-body-spawned`, `on-body-despawned`, `on-entity-spawned`, `on-entity-despawned`, `on-component-changed`, `on-map-loaded`, `on-map-unloaded`, `on-session-started`, `on-session-ended`, `on-profile-swapped`, `body-spawn-requested`.
+
+## How the code of a mod starts in a session
+
+On the host, the engine does these steps in this sequence:
+
+1. It selects the mods of the session and puts them in the load sequence. A mod comes after each mod that is necessary for it (refer to [Depend on another mod](/modding/mod/dependencies/)).
+2. After it loads the 3D models of the mods of the session, it loads the server halves, one at a time, in the load sequence. It starts the `init` of a half, and loads the next half only after that `init` completes.
+3. Then it loads the client halves with the same procedure.
+
+When each server half is loaded or out of the session, the engine starts the ticks of all halves and opens the signals. The code of the engine sets no sequence between this and step 3. Thus the ticks and the signals can start before the engine loads all client halves.
+
+When the ticks start and the map is loaded, the engine starts `on_join` for each player in the session. On a host where a person plays, it also starts `on_join` for that person.
+
+On the machine of a player, the engine loads the client halves one at a time. It does this after it loads the 3D models of the mods of the session.
+
+These rules come from the code of the engine:
+
+- In a half, `init` completes before the engine starts a different hook of that half.
+- `init` and `on_tick` can start before the map is loaded. `on_join` starts only after the map is loaded.
+- On the host, a signal that a half sends in `init` waits until the engine opens the signals.
+
+## The sequence in which the hooks of a mod operate
+
+The engine starts one hook of a half at a time. It starts the next hook of that half only after the hook before it completes. The world does not wait for a hook.
+
+The engine keeps a queue for each half. It gets the items from the queue of a server half in this sequence:
+
+1. `on_join`, `on_leave` and `on_control_changed`, in the sequence in which the engine adds them
+2. `on_interact` and `on_contact`
+3. `on_request`
+4. `on_tick`.
+
+For a client half, the sequence is the input hooks, then `on_tick`. In the two halves, the engine starts one `on_signal`, then one item of the queue, and then one `on_signal` again. After the engine starts 8 items of the queue with no `on_tick` between them, a tick that waits goes first.
+
+### How the engine counts ticks
+
+The engine adds a tick to the queue of each half that names `on_tick`, 64 times each second. A maximum of one tick waits in the queue. If a new tick occurs while a tick waits, the new tick replaces it.
+
+- `dt` is the time of one tick, 1/64 second. The engine does not add the `dt` of a replaced tick to the next tick.
+- `ctx.raised_at` is the number of the tick. The replaced ticks also have numbers. Thus the difference of two numbers is the number of all ticks between them.
+- Each machine counts its ticks independently.
+
+### When a queue is full
+
+| Items in the queue | Maximum | When the queue is full |
+|---|---|---|
+| `on_join`, `on_leave` and `on_control_changed` | 32 | The new item can be `on_leave` for a player with an `on_join` in the queue. Then the engine removes the two items and each `on_control_changed` of that player. In all other conditions, the result is the same as for an error in a hook. |
+| `on_interact` and `on_contact` | 64 | The engine removes the start and the end of one touch from the queue. If it cannot, it removes the newest `on_interact`. If it cannot do this too, the result is the same as for an error in a hook. |
+| `on_request` | 32 | The new request gets a refusal. The half continues. |
+| Input hooks | 8 | The engine discards the new item. The half continues. |
+| `on_tick` | 1 | The new tick replaces the tick in the queue. |
+
+## When an error occurs in the code of a mod
+
+An instance is one copy of a half in memory. A new instance does not have the data of the instance before it.
+
+| Condition | Result |
+|---|---|
+| The engine cannot load the half, or an error occurs in its `init`. | The half is out of the session. The engine does not try again. |
+| An error occurs in a hook, for example a `panic!`. | The first time, the engine loads a new instance of the half one time. The new instance gets only some hooks. The second time, the half is out of the session. |
+| A hook uses all of its parts of time. | The same as for an error. |
+| A queue of the half is full, and the engine cannot remove an item. | The same as for an error. |
+| The half tries to use more memory, tables or instances than the limits of the engine. | The half is out of the session. The engine does not load a new instance. |
+| `on_request` gives a refusal. | This is not an error. The refusal goes to the client half that sent the request. |
+
+The engine counts the work of a hook in parts of time. A hook can use 400 parts. The engine has a counter that increases by one each 5 ms:
+
+- Each time that the counter increases while the hook operates, the hook uses one part.
+- When the hook continues after a wait for the engine, and the counter increased during the wait, the hook also uses one part.
+- The time of a wait does not use parts.
+
+Thus a hook that does not wait for the engine can operate for approximately 2 seconds. A hook that waits for the engine many times can use all its parts in a shorter time. The start of the half and its `init` have one set of 400 parts together.
+
+The engine counts the errors of each half in each session. After the second error, the half is out of the session.
+
+When an error occurs in a hook, the engine discards the items in the queue of the half. The engine sends a refusal with code 1 for each request in the queue.
+
+If the cause is a full queue of the half, each refusal gets to the client half that sent the request. The other causes are a different error, the end of the session and a half that the engine cannot load. For these causes, the host discards a refusal if its queue for the operations of all mods is full. Then the client half gets code 100 at the end of the 10 seconds of the wait.
+
+Then, if the engine loads a new instance:
+
+- For a server half, the engine removes the entities of the mod from the world. Then it loads the new instance and starts its `init`.
+- For a client half, the engine removes the text that the half wrote on the screen, and loads the new instance on that machine only. Then it starts its `init`.
+
+The new instance gets only some hooks:
+
+| Half | The engine starts | The engine does not start |
+|---|---|---|
+| Server | `init`, `on_request`, `on_signal` | `on_tick`, `on_join`, `on_leave`, `on_interact`, `on_contact`, `on_control_changed` |
+| Client | `init`, `on_signal`, the input hooks | `on_tick` |
+
+The engine loads a new instance only one time for each half in a session.
+
+When a server half is out of the session after an error, the engine removes the entities of the mod from the world. When a server half is out of the session, a player who connects after that does not load the client half of that mod.
+
+This is not correct in two conditions. In the first condition, the engine does not find the `.wasm` file of the server half. In the second condition, the engine does not load the server half because of its section `ironlark-hooks`. In these two conditions, a player who connects loads the client half.
+
+When a client half is out of the session, it is out only on that machine.
+
+The log shows these messages:
+
+- If the engine cannot load a half: `<half>-mod <mod ID> is out for this session: <cause>`.
+- If an error occurs in a hook: `<half>-mod <mod ID> was retired: <cause>`. For a `panic!`, the log first shows the message of the `panic!`.
+
+`<half>` is `server` or `client`. These are the forms of the messages in the code of the engine.
+
+## How the engine stops the code at the end of a session
+
+At the end of the session on a machine, the engine stops the code of each half on that machine:
+
+- It starts no hook to tell the half about the end of the session.
+- It discards the items in the queue of each half. It sends a refusal with code 1 for each request in a queue.
+
+In the next session, the engine loads a new instance of each half and starts its `init` again. The count of errors starts again from zero.
+
+## How the code of a mod keeps values between hooks
+
+The macro `ironlark::state!` of the SDK declares values that the code of a half keeps from one hook to the next hook. Each value is a `static` of the type `ironlark::State<T>`.
+
+```rust
+ironlark::state! {
+    static OPENED: u32 = 0;
+    static WAITING: Vec<ironlark::SessionId> = Vec::new();
+}
+
+fn record_opening(player: ironlark::SessionId) {
+    OPENED.update(|opened| opened + 1);
+    WAITING.with_borrow_mut(|waiting| waiting.push(player));
+}
 ```
 
-The engine starts `init` each time that it loads a half. The manifest must not
-declare `init`. The `impl` block contains `init` only if the half must do work
-when it starts.
-
-The attribute `#[ironlark::hooks("../mod.toml")]` reads the manifest when Cargo
-makes the half. Each of these conditions causes a compile error:
-
-- The manifest has no section for the half of the `impl` block.
-- The manifest declares a hook, but the `impl` block does not contain that
-  hook.
-- The `impl` block contains a hook, but the manifest does not declare that
-  hook.
-
-## The hooks that the engine starts
-
-The manifest tells the engine which hooks to start in each half. The manifest
-has a different section for each half. One list for the two halves is not
-sufficient, because the two traits have a hook with the same name, `on_tick`.
-This is the declaration of the `ironlark:freeroam` gamemode, from its manifest,
-without the comments:
-
-```toml
-[declares.server]
-hooks = ["on_join", "on_leave", "on_tick", "on_interact"]
-
-[declares.client]
-input-hooks = [
-  { id = "dance", default-bindings = ["key:z"] },
-  { id = "belly-dance", default-bindings = ["key:c"] },
-  { id = "switch-facing", default-bindings = ["key:v"] },
-]
-```
-
-A `hooks` list of `[declares.server]` can contain `on_join`, `on_leave`,
-`on_tick`, `on_interact`, `on_contact` and `on_control_changed`. A `hooks` list
-of `[declares.client]` can contain only `on_tick`. The engine uses the sections
-as follows:
-
-- If a hook of the trait is not in the `hooks` list, the engine does not start
-  that hook. For example, if the list does not contain `on_tick`, the half gets
-  no ticks.
-- But `on_join` and `on_leave` are one pair. If the list contains one of them,
-  the engine starts the two hooks.
-- The engine starts `on_interact` only if an archetype of the mod has
-  `interact = true`. The engine starts `on_contact` only if an archetype of the
-  mod has `contact = true`.
-- Each item in the `input-hooks` list is a hook of the client half. The engine
-  starts this hook when a player pushes its key (refer to
-  [Input hooks](/modding/presentation/input/)). The engine starts the hook
-  again when the player releases the key, or when the engine cancels the input
-  from the key, for example when a menu opens.
-
-The configuration of the host can disable an input hook for the session with
-the `disabled-hooks` key (refer to [Per-mod settings](/server/mod-settings/)).
-
-If a half has a file but its manifest has no section for that half, the engine
-loads the half and starts only its `init`. But the Rust SDK cannot make a half
-if the manifest has no section for that half.
-
-The contract also has the exports `on_signal` and `on_request`. They are not
-hooks of the Rust traits, and a `hooks` list cannot contain them. The engine
-starts them in these conditions:
-
-- To receive a signal, a half uses `observe`, usually in its `init`. With
-  `observe`, the half makes a subscription to that signal (refer to
-  [Signals: announcing facts](/modding/messaging/signals/)).
-- To send the result of a request, a server half uses `respond` in its `init`.
-  A server half can use `respond` only for a request that its mod declares in
-  `service Server` of the protocol schema (refer to
-  [The protocol schema](/modding/mod/protocol-schema/)).
-
-Before the engine loads a half, it writes a line in the log. This line gives
-the hooks that the engine starts in the half and the cause for each other hook.
-For `on_signal` and `on_request`, the line gives the condition that starts
-them.
-
-The engine rejects a manifest in these conditions, and in the conditions for
-input hooks (refer to [Input hooks](/modding/presentation/input/)):
-
-- A `hooks` list contains `init`, `on_signal` or `on_request`.
-- A `hooks` list contains a name that is not a hook of the trait of that half.
-- A `hooks` list contains the same hook two times.
-- The `[declares.server]` section has an `input-hooks` list.
-
-If the engine rejects the manifest of a mod, it does not use that mod in the
-session. It writes the cause in the log (refer to
-[mod.toml reference](/modding/mod/manifest/)).
-
-## How the engine starts a session
-
-The engine selects the mods when a session starts. The engine does not select
-the mods when you start the engine. Thus, if you install a mod while the menu
-is on the screen, the engine loads that mod in the next session.
-
-When a session starts, the engine does these steps in this sequence. On each
-machine, each step uses the results of the steps before it:
-
-1. The engine reads the manifest of each mod in the `workshop/` folder. If the
-   engine cannot read a manifest, or if a manifest contains an error, the engine
-   does not use that mod. The engine writes an error message in the log.
-2. On the host, the engine selects the baseline mods and the mods in the
-   `[session] mods` list of the configuration. If there is no list, it selects
-   all the installed mods. Then it adds all the mods that these mods must have,
-   and finds the sequence in which it loads the mods (refer to
-   [Dependencies](/modding/mod/dependencies/)).
-3. On the host, the engine selects one gamemode. If a different mod is also a
-   gamemode, the engine removes that mod from the session.
-4. On each machine that is not the host, the engine uses the list of mods from
-   the host.
-5. The engine examines the file of each sound that the mods declare. On the
-   host, if the engine cannot use the file of a sound, it removes the mod of
-   that sound from the session. On a different machine, the mod stays, and that
-   sound is not available (refer to
-   [Playing a sound](/modding/presentation/sound/)).
-6. The engine reads the declarations of the mods and gives a number to each
-   declared name. If a declaration is not correct, the engine does not use that
-   declaration and writes an error message in the log.
-7. The engine puts the archetypes of the selected mods in the archetype
-   registry. Thus, the engine does not load the scenes of a mod that it did not
-   select.
-8. The engine loads the models and the animations that the mods declare. It
-   waits until it gets a result for each file. If it cannot load a model or an
-   animation, it removes that model or animation from the session.
-9. On the host, the engine loads the server halves.
-10. The engine loads the client halves on the machine of each player and on the
-    host.
-
-When the engine loads a half, it starts the `init` of that half immediately. If
-`init` stops with an error, the engine cannot load the half.
-
-On the host, the engine waits until each server half is loaded, or until the
-engine knows that it cannot load that half. Until the engine gets these
-results, it does not start `on_join`, does not start ticks and does not send
-signals. A signal that a half sends in `init` waits until the engine gets all
-these results.
-
-In each of these conditions, the engine stops the session on the machine where
-the condition occurs:
-
-- A mod in the `[session] mods` list, or a mod that a different mod must have,
-  is not installed, or the engine did not use it in step 1.
-- The version of a mod is not in the range that a different mod must have.
-- The configuration selects a gamemode that the engine did not select in step
-  2.
-- Two or more selected mods are gamemodes, and the configuration does not
-  select one of them.
-- The ownership grants in the configuration are not correct.
-- On a machine that is not the host, a mod of the host is not installed, or
-  its version is not the same. The error message gives each of these mods.
-
-When a host stops a session for one of these conditions, the engine on the host
-also stops with an error.
-
-## What `init` can use
-
-When `init` starts, the models and the animations of the session are loaded.
-But the map is possibly not loaded. Thus, when `init` starts, the colliders of
-the map are possibly not available. A mod must do the work that uses the map in
-a subsequent hook. The engine starts `on_join` only after the map is loaded. In
-`on_tick`, the map is possibly not loaded. Thus, if the map is not available,
-the mod must do the work again on the next tick.
-
-The `ironlark:watchman` mod uses this method to put its statue and its wall on
-the ground.
-
-## When the engine cannot load or operate the code of a mod
-
-If the engine cannot load a half, it writes this message in the log:
-`<realm>-mod <id> is out for this session: <reason>`. The engine removes that
-half from the session, and the session continues.
-
-If the engine removes the server half of a mod from the session, the engine
-does not tell the machine of a player who connects subsequently to load that
-mod. The engine also removes the models of that mod from the session. If the
-engine removes a client half, it removes it only on the machine of that client
-half. The other machines do not change.
-
-If a loaded half stops because of an error, the engine loads that half again.
-Before it loads a server half again, the engine removes the entities of that
-mod. Then the engine starts `on_join` again for each player in the session. If
-the half stops a second time in the session, the engine removes it from the
-session.
-
-If a half uses all of its call budget, or if its queue is full, the engine also
-loads it again. If a half needs more memory, tables or instances than the
-limits of the engine, the engine does not load it again.
-
-If the engine removes the gamemode after the gamemode used `disable-auto` of
-the `spawn` import, the engine stops the session. In this condition, no part of
-the session can put a player in the world.
-
-## The end of a session
-
-When a session stops, the engine unloads all the halves. The engine also
-removes the data of the session, for example these items:
-
-- The archetype registry
-- The index of entity IDs
-- The signal buses and their counters
-- The declarations of the mods
-- The sound quota.
-
-A mod cannot keep data from one session to the next session (refer to
-[The boundary today](/boundary/)). In the next session, the engine loads each
-half again, and `init` starts with no data.
-
-## How the engine starts `on_tick`
-
-The engine starts `on_tick(ctx, dt)` 64 times each second. This rate is not
-related to the frames on the screen. `dt` is the time of one tick in seconds.
-
-`ctx.raised_at` identifies the tick. You can compare two values of
-`ctx.raised_at`. If you subtract one value from the other, you get the number
-of ticks between them.
-
-The engine does not wait for a slow `on_tick`. For each half, the engine keeps
-a maximum of one tick in a queue. If a new tick occurs before the engine starts
-`on_tick` for the tick in the queue, the engine replaces that tick with the new
-tick. The engine does not add the `dt` of the replaced tick to the `dt` of the
-new tick.
-
-Thus, the total of the `dt` values can be less than the time from the first
-tick to the newest tick. This occurs if the engine replaced a tick. Also, the
-number of ticks that the half got can be less than the difference of the tick
-numbers.
-
-The time from one tick to a subsequent tick is the difference of their
-`ctx.raised_at`, multiplied by `dt`. Each machine counts its ticks
-independently. Thus, the tick numbers of two different machines are not
-related.
-
-If many items wait in the queue of a half, the engine starts `on_tick` after a
-maximum of 8 of these items (refer to [Limits and pacing](/modding/limits/)).
+- `T` can be each type with `T: 'static` in Rust, for example a number or a `Vec`.
+- `get` gives a copy of the value. `update` gives the value to a function and keeps the result of the function. These two functions are only for a type that Rust can copy (`Copy`).
+- `set` replaces the value. `with_borrow_mut` lets a function change the value in its location. These two functions are for all types.
+- The code after `=` gives the start value. The half calculates it at the first use of the value, not when the engine loads the half.
+- Each instance of a half has its values. Thus the client half on each machine has different values.
+- A new instance has no values. The engine loads a new instance in the next session, and after some errors. Then each value gets its start value again at its first use (refer to [When an error occurs in the code of a mod](#when-an-error-occurs-in-the-code-of-a-mod)).
+- A `panic!` occurs when the code uses a value in the function that it gives to `update` or `with_borrow_mut` of that same value. This is an error in a hook.

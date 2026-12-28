@@ -1,82 +1,46 @@
 ---
-title: "Interface reference"
-description: "Every function the host exposes to a mod, and every function a mod must export."
+title: "Reference"
+description: "Gives the pages about the two programs, the configuration file of a player, the engine components and each interface of the contract."
 sidebar:
-  label: "How to read this"
-  hidden: true
+  order: 4
+  label: "Overview"
 ---
 
-import { CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+The contract is the file [`host.wit`](/host.wit), with the functions that a mod can use and the hooks that the engine starts in a mod (refer to [types](/reference/types/)). Each interface of the contract has one page. The [Glossary](/glossary/) gives the meaning of each word with a special meaning, for example "half" or "hook".
 
-One page per interface of `host.wit`, the contract a mod compiles against —
-so a page here says what the running host actually offers, not what it
-offered when someone last wrote about it.
+## Programs and files
 
-<Aside type="caution" title="Keep your copy fresh">
-A mod vendors its own copy of the contract. When a page here and your copy disagree,
-your copy is stale — [download the current one](/host.wit).
-</Aside>
+- [ironlark-game command line](/reference/command-line/) — Gives each option, environment variable, folder, file and exit code of the program `ironlark-game`.
+- [ironlark-cli command line](/reference/cli/) — Gives the commands of the command-line tool `ironlark-cli` for mods, accounts, authors and tokens, with their options, output and exit codes.
+- [settings.toml keys](/reference/settings/) — Gives the location, the keys and the default values of `settings.toml`, the file of the Ironlark menu, and the messages about it.
 
-## Tools and configuration
+## Engine components
 
-<CardGrid>
-  <LinkCard title="Game command line" href="/reference/command-line/"
-    description="Every flag the game takes, and what you must supply when you start it yourself rather than through the launcher." />
-  <LinkCard title="ironlark-cli" href="/reference/cli/"
-    description="Every command, option, configuration key and file of the tool that creates, builds and checks mods." />
-  <LinkCard title="Player settings" href="/reference/settings/"
-    description="The file that keeps what a player sets in the Escape menu, and every key in it." />
-  <LinkCard title="server.toml" href="/server/configuration/"
-    description="Every key an instance's configuration file may carry." />
-</CardGrid>
+- [Engine components](/reference/components/) — Gives the fields of each component that the engine gives to entities, and which half of a mod can read and write it.
 
-## The shared vocabulary
+## Interfaces with functions and types
 
-<CardGrid>
-  <LinkCard title="types" href="/reference/types/"
-    description="The wire error, the id aliases, cause and context, and the field value set every interface builds on." />
-</CardGrid>
+- [audio](/reference/audio/) — Gives the function `play` and the type `bus` of the `audio` interface, with their limits and errors.
+- [content](/reference/content/) — A mod gets each model and each set of bones of the mods of the session.
+- [entity](/reference/entity/) — Gives the functions with which the server half adds, finds, changes and removes entities, and gives a player the control of a body.
+- [entity-reads](/reference/entity-reads/) — A mod reads the values of the fields of one component of an entity.
+- [entity-states](/reference/entity-states/) — A mod finds the entities in given states, reads the state of one entity and moves many entities to different states.
+- [event](/reference/event/) — A hook of a mod gets the cause of the `event` that started the hook.
+- [local-player](/reference/local-player/) — The client half of a mod gets the player who uses its machine.
+- [log](/reference/log/) — The code of a mod writes a line of text to the log of the engine with the `log` interface.
+- [map-api](/reference/map-api/) — The server half of a mod gets the spawn points of the map of the session with the function of the `map-api` interface.
+- [player](/reference/player/) — The server half of a mod reads the data of one player and finds a player from an account.
+- [request](/reference/request/) — Gives the function that a mod uses to send data from a machine to the host, with its limits and its errors.
+- [resolve](/reference/resolve/) — Gives the 12 functions that change the name of a declared item into its number, the forms of a name, and the error codes.
+- [session](/reference/session/) — A mod gets the list of the players in the session and the body that a player controls.
+- [signal](/reference/signal/) — Gives the inputs, results, errors and limits of `signal`, which sends a signal and makes a subscription to a signal.
+- [signal-to](/reference/signal-to/) — Gives the inputs, result, errors and limits of `signal-to`, which sends a signal from the host to the machine of one player.
+- [spatial](/reference/spatial/) — Gives the functions and types with which the server half finds the map and the entities that a line or a shape touches.
+- [spawn](/reference/spawn/) — The gamemode of a session sets the automatic spawn of the host to on or off with the two functions of the `spawn` interface.
+- [types](/reference/types/) — Gives each type of the `types` interface of the contract, with its Rust type and the codes of the `error` record.
+- [ui](/reference/ui/) — The client half of a mod shows its text on the screen of its machine.
 
-## Imported — the host offers these, you call them
+## Hooks that the engine starts
 
-<CardGrid>
-  <LinkCard title="event" href="/reference/event/"
-    description="What a hook may ask about the event it is handling: cause and instance token." />
-  <LinkCard title="resolve" href="/reference/resolve/"
-    description="Names become compact ids at init: signals, requests, sounds, components, fields, mods." />
-  <LinkCard title="player" href="/reference/player/"
-    description="The participant resource a server hook is lent: account, persona, session id, body." />
-  <LinkCard title="log" href="/reference/log/"
-    description="Write to the host log, attributed and budgeted." />
-  <LinkCard title="signal" href="/reference/signal/"
-    description="Raise a declared name to whoever subscribed; subscribe to hear future raises." />
-  <LinkCard title="signal-to" href="/reference/signal-to/"
-    description="The same raise, delivered to one participant's machine." />
-  <LinkCard title="request" href="/reference/request/"
-    description="The one awaited verb: ask your server half and receive its answer." />
-  <LinkCard title="entity" href="/reference/entity/"
-    description="Spawn and despawn, control and release, component reads and writes, ids and lookup." />
-  <LinkCard title="Component rows" href="/reference/components/"
-    description="Every readable and writable component: fields, value kinds, defaults, per-row properties." />
-  <LinkCard title="spatial" href="/reference/spatial/"
-    description="Raycasts and shape intersection queries." />
-  <LinkCard title="map-api" href="/reference/map-api/"
-    description="Read what the loaded map declares: its spawn points." />
-  <LinkCard title="spawn" href="/reference/spawn/"
-    description="The host's placement of arrivals, turned on or off by the gamemode." />
-  <LinkCard title="ui" href="/reference/ui/"
-    description="The overlay line a client half can write." />
-  <LinkCard title="audio" href="/reference/audio/"
-    description="Play a declared sound on a bus the listener controls." />
-  <LinkCard title="session" href="/reference/session/"
-    description="Who is connected, and the display name the session states for each." />
-</CardGrid>
-
-## Exported — you implement these, the host calls them
-
-<CardGrid>
-  <LinkCard title="server-api" href="/reference/server-api/"
-    description="The server half: init, ticks, joins and leaves, interaction, contact, requests, signals." />
-  <LinkCard title="client-api" href="/reference/client-api/"
-    description="The client half: init, the client tick, subscribed signals, input edges." />
-</CardGrid>
+- [client-api](/reference/client-api/) — The engine starts these hooks in the client half of a mod.
+- [server-api](/reference/server-api/) — The engine starts these hooks in the server half of a mod.

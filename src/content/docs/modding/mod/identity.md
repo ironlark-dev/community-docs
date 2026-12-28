@@ -1,116 +1,117 @@
 ---
-title: "Identity"
-description: "A mod's name is where the installer put it: two levels, author then mod, and everything the mod publishes lives under that id."
-kind: explanation
+title: "Mod ID and names"
+description: "Gives the rules for the ID of a mod and for the full names of its declared items, with the messages for an incorrect name."
+kind: reference
 area: modding
 sidebar:
   order: 10
 ---
 
-Every name on this page is what the engine uses today. What is still ahead is
-**publishing**: an author handle becomes platform-assigned and
-signature-backed, so a name you pick locally is honest about where the files
-sit and says nothing yet about who shipped them. See [the roadmap](/roadmap/).
+The ID of a mod is the text `<author>:<mod>`, for example `mirren:doors`. Each item that a mod declares, for example a sound, has a full name that starts with this ID: `mirren:doors/sound/door-slam`.
 
-## The layout
+Start each part of the ID, before and after the `:`, with a letter. Use only the letters `a` to `z` and the numbers `0` to `9`. Then the engine, the command-line tool `ironlark-cli` and the platform accept the ID. On the platform, the author part has 3 to 32 symbols and the mod part has 1 to 64 symbols (refer to [Publish a mod](/modding/publish/#the-rule-for-a-handle)).
+
+## The two parts of an ID
+
+The engine finds each mod at `workshop/<author>/<mod>/mod.toml` in its content folder, the folder that contains `workshop`. The names of the two folders are the two parts of the ID: the author part `<author>` and the mod part `<mod>`.
+
+- The engine examines only these two levels of folders. A folder without `mod.toml` is not a mod.
+- `mod.toml` has no key for the ID. The engine does not load a mod with a `name` key in `[mod]`.
+- A new name of a folder gives a new ID and new full names.
+- The mods that come with the engine have the author part `ironlark`, for example `ironlark:std`.
+
+## The rule for a part
+
+The engine and the tool use the same rule.
+
+| Rule | Not correct |
+|---|---|
+| Only the letters `a` to `z`, the numbers `0` to `9` and `-` | `Doors`, `door_lock`, `rp:doors`, a letter that is not ASCII |
+| The first symbol is a letter or a number | `-doors` |
+| The last symbol is not `-` | `doors-` |
+| No `--` | `door--lock` |
+| Minimum one symbol | the mod part of `mirren:` |
+
+The engine and the tool have no limit of length.
+
+## The messages for an incorrect part
+
+| Where | Result |
+|---|---|
+| A folder in `workshop` | The engine does not find the mod. It writes a message at the level `WARN` in its log that starts with `workshop: refusing <path>`. The end of the message is `'<name>': <reason>`. For an incorrect author folder, the engine finds no mod in it. |
+| `ironlark-cli mod create`, `mod build` and `mod check` | The tool shows `error: '<name>' is not a usable name: <reason>` and, on the next line, where it found the name. The exit code is 1. `mod create` writes no file. |
+| `mod` in a `[[needs]]` block | The engine does not load the mod (refer to [Depend on another mod](/modding/mod/dependencies/)). |
+
+| Defect | `<reason>` of the engine | `<reason>` of the tool |
+|---|---|---|
+| No symbol | `a name cannot be empty` | `a name cannot be empty` |
+| A symbol that is not ASCII | `a name must be ASCII` | `a name is ASCII` |
+| A capital letter | `a name must be lowercase` | `a name is lowercase` |
+| An incorrect first symbol | `a name must start with a letter or a digit` | `a name starts with a letter or a digit` |
+| A different symbol, for example `_` or `:` | `a name may hold only letters, digits and '-'` | ``a name is letters, digits and `-` after the first`` |
+| `-` at the end | `a name cannot end with '-'` | ``a name cannot end with `-` `` |
+| `--` | `a name cannot hold '--'` | ``a name cannot hold `--` `` |
+
+When a part has two defects, the message gives the first row of the table above that applies.
+
+With the mod part only, `mod create` gets the author part from the `author` key of the configuration of the tool. Its two other messages:
+
+| Input | Message |
+|---|---|
+| `mirren:doors:extra` | ``error: 'mirren:doors:extra' is not a mod id: write `<author>:<name>`, or `<name>` on its own`` |
+| `doors`, with no `author` key and no command window | ``error: no author: write `<author>:<name>`, or set `author` in the configuration`` |
+
+## The parts that stop `ironlark-cli mod build`
+
+The engine accepts these parts.
+
+| Part | Cause and first line of the message |
+|---|---|
+| A mod part that starts with a number, for example `mirren:4doors` | `mod create` writes the crate name `4doors-server`, and `cargo` does not accept it: ``error: invalid character `4` in package name: `4doors-server`, the name cannot start with a digit`` |
+| An author part that starts with a number, for example `4x:doors`, in a mod that has a `protocol.proto` | `protocol.proto` must have the line `package mods.4x_doors;`: `error: <path>/protocol.proto does not compile: expected '.' or ';', but found '0.4'` |
+| A part with `-` | `mod build` stops for a second mod. The `protocol.proto` of that second mod has an `import` line for the `protocol.proto` of this mod (refer to [protocol.proto format](/modding/mod/protocol-schema/)). |
+
+## The author part on the platform
+
+`ironlark-cli mod publish` gets the mod part from the name of the folder that contains `mod.toml`. The author part is the handle of your account, the name of its author on the platform (refer to [Sign in to publish](/modding/publish/account/)). Thus the platform gets `acme:doors` from the folder `workshop/mirren/doors/` when your handle is `acme`.
+
+Make the author folder of the mod the same as your handle. The package line of `protocol.proto` contains the author part, and the engine compares it with the ID. If they are different, the engine declares no signal and no request of the mod, and writes this message in its log:
 
 ```text
-workshop/
-  ironlark/                 # an author
-    badgrass/               # a mod shipping a map
-    freeroam/               # a mod filling the gamemode role
-    buttons/                # a mod shipping an archetype and code
-  you/
-    doors/                  # your mod
+declarations: the schema of 'acme:doors' carries no file packaged 'mods.acme_doors', which is what its install path derives; it packages mods.mirren_doors
 ```
 
-Two levels, always: author, then mod. A directory is a mod when it holds a
-`mod.toml` (see [The mod directory](/modding/mod/)). There is no third level
-and no container above the mod — a map is a mod, a suite is
-[dependencies between mods](/modding/mod/dependencies/), and what a piece of
-content *is* comes from what it declares, never from where it sits.
+## The full name of a declared item
 
-Two levels is also what lets two authors ship a mod of the same name:
-`ironlark:chat` and `ullanar:chat` coexist, and swapping one implementation
-for the other is a config change.
+A full name has the form `<author>:<mod>/<kind>/<id>`. `<id>` is the `id` of the block in `mod.toml`, or the name that the engine makes from a name in `protocol.proto`.
 
-## Identity is the install path
+| `<kind>` | Where the mod declares it |
+|---|---|
+| `sound`, `model`, `animation`, `rig-spec`, `bone-map`, `state-machine`, `archetype` | The block `[[declares.<kind>]]` |
+| `component` | The block `[[declares.component]]`, or a block in the code |
+| `hook` | An input hook in `input-hooks` of `[declares.client]` |
+| `signal` | A `message` in `protocol.proto` |
+| `request` | An `rpc` in `protocol.proto` |
+| `entity` | The mod does not declare it. The functions `set-id` and `id` of `spawn-plan` give it (refer to [entity](/reference/entity/)). |
 
-A mod's id joins its two directory names with `:`.
+An `id` starts with a letter (refer to [mod.toml keys](/modding/mod/manifest/)).
+
+## The names that a mod writes
+
+| A mod writes | The engine uses |
+|---|---|
+| A short name, with no `:`, for example `door-slam` | The full name with the ID of the mod that writes it: `mirren:doors/sound/door-slam` |
+| A name with `:`, for example `acme:hinges/sound/creak` | The name with no change |
+
+- This rule applies to a name in `mod.toml` and to a name in the code. A short component name that is also the name of an engine component gives the engine component.
+- A mod names an item of a different mod only with the full name. In `mod.toml`, that mod must be in a `[[needs]]` block.
+- The Rust names that `ironlark::declares!` makes contain only the `<id>` (refer to [mod.toml names in Rust](/modding/mod/declarations/)).
+
+For a name that no mod of the session declares, a function of `resolve` gives the error code 3. The first line is for a short name, the second for a name with `:`:
 
 ```text
-ironlark              an author
-ironlark:buttons      a mod
-you:doors             your mod
+'<ID>' names the <kind> '<name>', which it does not declare; add it to [declares] in its mod.toml
+'<ID>' names the <kind> '<name>', which its owner does not declare; check the name against that mod's mod.toml
 ```
 
-Past the mod, `/` steps down into what the mod declares — the **kind**, then
-the name:
-
-```text
-ironlark:buttons/archetype/button     an archetype
-ironlark:buttons/signal/pressed       a signal
-ironlark:buttons/sound/press          a sound
-ironlark:freeroam/entity/player/3     one entity, under the mod's own id for it
-```
-
-The kinds are `signal`, `archetype`, `request`, `hook`, `sound` and `entity` —
-[Declarations](/modding/mod/declarations/) has the full table of what each is
-and which file declares it. `entity` is the one kind never declared: an
-instance gets its id at runtime, from the mod that owns it.
-
-Author and mod names are lowercase `a-z` and digits, starting with a letter or
-a digit, with single `-` between words: `door-lock` is a name, `door-` and
-`door--lock` are not. An uppercase letter is rejected rather than folded, because
-folding would collapse two directories a filesystem keeps apart into one id.
-
-**A manifest never declares its own name.** It cannot: a name a mod writes
-about itself could claim any namespace, and that name is the key to the load
-table, the signal source, the entity index and every archetype prefix. Where
-the installer put the files is a fact the content cannot forge, so the path is
-what the host trusts.
-
-The practical consequence when authoring: **rename a directory and you have
-renamed the content.** Signal names, archetype references and everything other
-mods wrote in full are strings that will not follow it.
-
-## Your code writes bare names; the host writes ids
-
-A mod never spells its own id. It says `pressed`, and the host makes that
-`<your id>/signal/pressed` — so a fork raises its own signals instead of the
-upstream's, without editing a line. A name that already carries a `:` names
-something you do not own and is taken exactly as written; that is the only way
-one mod addresses another's, and the one place a full id appears in source.
-See [Declarations](/modding/mod/declarations/).
-
-## Why the depth is fixed
-
-Equal depth is a safety property, not a style choice: no mod's id can be a
-prefix of another's, so the entity index and every name lookup cannot reach
-across mods by accident or on purpose. And because `:` joins levels while `/`
-steps down, a directory name may carry neither — a folder named `rp:chat`
-would mint a two-level address out of a one-level path, so it is refused at
-discovery, loudly.
-
-A composed id is not worth taking apart. Compare ids; do not parse them.
-
-## Names the host publishes
-
-A few names belong to the engine rather than to any mod, and they carry **no
-colon at all** — `character`, the built-in body archetype, is the one you will
-meet first. That is the whole rule and it needs no list: a host name has no
-`:`, every content id has one, so the two can never collide.
-
-## The baseline
-
-Two bundled mods are always enabled: `ironlark:badgrass` (the default map) and
-`ironlark:freeroam` (the default gamemode) — the minimum that makes a bare
-session playable. `ironlark` is an ordinary author, not a reserved word, and
-being non-removable is a property of that list, never of the grammar. The
-other bundled mods are ordinary optional content; a server
-[names them exactly as it would anyone else's](/server/enabled-mods/).
-
-## Your own namespace
-
-While developing locally, pick an author segment and stay in it — your handle,
-or anything honest.
+A model that the engine cannot show and a component give a different text (refer to [resolve](/reference/resolve/)).

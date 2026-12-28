@@ -1,0 +1,133 @@
+---
+title: "Make a map"
+description: "Make a map mod from a map file and `map.toml`, and start a session on it."
+kind: how-to
+area: modding
+sidebar:
+  order: 100
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+A map is the world of a session: the ground, the objects and the light. A map mod gives it. A map mod is a mod with a file `map.toml` in the same folder as `mod.toml`.
+
+On this page, you make the map mod `mirren:meadow` and start a session on it. `mirren` is the author, and `meadow` is the name of the mod.
+
+Before you start, you must have:
+
+- The program `ironlark-game`, which the launcher installed in the folder `.ironlark` in the folder `$HOME`.
+- A 3D program that exports glTF files (`.glb`, or `.gltf` with its other files).
+- An Ironlark account, with its `Email` and `Password`.
+
+## Make the map mod
+
+<Steps>
+
+1. In the 3D program, make the ground and the other objects of the map.
+
+2. Make a copy of the ground at the same position. Give it a name that starts with `col_`, for example `col_ground`.
+
+   A collider is a shape that the engine uses to find a contact. A body does not go through a collider. The engine makes a collider from each object or shape with a name that starts with `col_`, and does not show it. Capital letters in `col_` have no effect.
+
+3. Export the scene to one `.glb` file with the name `meadow.glb`. Include the `NORMAL` values and the index list of each shape.
+
+   A shape of a collider must have `NORMAL` values and an index list with 3 or more values. If not, the session ends.
+
+4. In the folder of `ironlark-game`, make the folder `assets/workshop/mirren/meadow`. Put `meadow.glb` into it:
+
+   <Tabs syncKey="os">
+     <TabItem label="Windows">
+
+   ```text
+   $HOME\.ironlark\assets\workshop\mirren\meadow
+   ```
+
+     </TabItem>
+     <TabItem label="Linux">
+
+   ```text
+   ~/.ironlark/assets/workshop/mirren/meadow
+   ```
+
+     </TabItem>
+   </Tabs>
+
+5. In that folder, write the file `mod.toml`:
+
+   ```toml
+   [mod]
+   version = "1.0.0"
+   ```
+
+6. In the same folder, write the file `map.toml`:
+
+   ```toml
+   [map]
+   gltf = "meadow.glb"
+   spawn_points = [
+       { position = [0.0, 2.0, 0.0], yaw = 0.0 },
+       { position = [6.0, 2.0, 6.0], yaw = 90.0 },
+   ]
+   ```
+
+   `gltf` is the map file. A spawn point is a position and a direction that the map gives for a new body. For each key, refer to [map.toml keys](/modding/mod/map-toml/).
+
+7. Start `ironlark-game` from its folder, with `--map mirren:meadow`. Replace `<email>` and `<password>` with the values of your account:
+
+   <Tabs syncKey="os">
+     <TabItem label="Windows">
+
+   ```powershell
+   cd ~\.ironlark
+   .\ironlark-game.exe --become-host `
+     --map mirren:meadow `
+     -c https://api.dev.ironlark.ywa.red `
+     -i https://auth.dev.ironlark.ywa.red `
+     -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket `
+     -e <email> -p <password>
+   ```
+
+     </TabItem>
+     <TabItem label="Linux">
+
+   ```sh
+   cd ~/.ironlark
+   ./ironlark-game --become-host \
+     --map mirren:meadow \
+     -c https://api.dev.ironlark.ywa.red \
+     -i https://auth.dev.ironlark.ywa.red \
+     -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket \
+     -e <email> -p <password>
+   ```
+
+     </TabItem>
+   </Tabs>
+
+8. Open the file `logs/host.log` in the folder of `ironlark-game`. These lines show that the map loaded:
+
+   ```text
+    INFO ironlark_game::plugins::map::loader: Map: loading 'mirren:meadow' (gltf=meadow.glb)
+    INFO ironlark_game::plugins::map::loader: Map: scene ready, 1 col_* node(s)
+    INFO ironlark_game::plugins::map::colliders: Map: loaded
+   ```
+
+   The time at the start of each line is not shown. The number before `col_*` is the number of objects and shapes with a `col_` name.
+
+</Steps>
+
+## The map of a session
+
+- `--map` selects the map of the session. Without `--map`, the host uses `[session] map` of its configuration file. Without that key, it uses the default map of the engine (refer to [server.toml keys](/server/configuration/)).
+- Only the host selects the map. A machine that connects loads the map of the host. It must have a map mod with the same ID in its content folder.
+- A map mod can also have code, as each other mod (refer to [Make your first mod](/modding/first-mod/)).
+
+## When the map does not load
+
+The session ends, and `ironlark-game` stays open. `logs/host.log` gives the cause:
+
+| Log line | Cause |
+|---|---|
+| `map discovery: invalid <path of map.toml>: <cause>` | A key or a value of `map.toml` is not correct. |
+| `Map: 'mirren:meadow' not in registry; available: [...]` | The folder of the mod does not agree with `--map`, or `map.toml` is not correct. |
+| `Map: 'mirren:meadow' failed to load: <cause>` | The engine cannot find or read the file that `gltf` names (refer to [Problems with a mod](/modding/troubleshooting/)). |
+| `Map: 'mirren:meadow' collider '<shape>' cannot be built: its mesh has no triangles` | The shape has no index list, less than 3 values in its index list, or no `NORMAL` values. Export it again with them. |

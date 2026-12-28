@@ -2,31 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const ROOT = 'src/content/docs'
-
-const AREAS = [
-  { dir: 'start', label: 'Start here' },
-  { dir: 'server', label: 'Running a server' },
-  {
-    dir: 'modding',
-    label: 'Modding',
-    subdirs: [
-      ['mod', 'The mod'],
-      ['world', 'The world'],
-      ['messaging', 'Messaging'],
-      ['presentation', 'Presentation'],
-      ['maps', 'Maps'],
-    ],
-  },
-]
-
-const KINDS = [
-  ['tutorial', 'Tutorials'],
-  ['how-to', 'How to'],
-  ['explanation', 'How it works'],
-  ['reference', 'Reference'],
-]
-
-const SUBGROUP_ABOVE = 6
+const PROJECT = 'About Ironlark'
+const COLLAPSED = new Set(['reference'])
 
 /** Enough of a YAML reader for the frontmatter these pages actually carry. */
 function frontmatter(text) {
@@ -48,7 +25,7 @@ function frontmatter(text) {
   return out
 }
 
-function pages(dir) {
+export function pages(dir = ROOT) {
   const found = []
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
@@ -56,89 +33,39 @@ function pages(dir) {
       found.push(...pages(path))
     } else if (name.endsWith('.md') || name.endsWith('.mdx')) {
       const slug = relative(ROOT, path).replace(/\.mdx?$/, '').replace(/\/?index$/, '')
-      found.push({ slug, ...frontmatter(readFileSync(path, 'utf8')) })
+      found.push({ slug, file: path, ...frontmatter(readFileSync(path, 'utf8')) })
     }
   }
   return found
 }
 
-const byOrderThenLabel = (a, b) => {
-  const order = (p) => Number(p['sidebar.order'] ?? 1000)
-  return order(a) - order(b) || label(a).localeCompare(label(b))
-}
-const label = (p) => p['sidebar.label'] ?? p.title ?? p.slug
+export const parent = (slug) => slug.slice(0, Math.max(slug.lastIndexOf('/'), 0))
+const byOrder = (a, b) => Number(a['sidebar.order']) - Number(b['sidebar.order'])
+const label = (p) => p['sidebar.label'] ?? p.title
 const link = (p) => ({
   label: label(p),
   slug: p.slug,
   ...(p.state ? { badge: { text: p.state, variant: 'caution' } } : {}),
 })
 
-function arrange(own, dir) {
-  const hub = own.find((p) => p.slug === dir)
-  const rest = own.filter((p) => p !== hub).sort(byOrderThenLabel)
-  const items = hub ? [link(hub)] : []
-
-  if (rest.length > SUBGROUP_ABOVE) {
-    for (const [kind, kindLabel] of KINDS) {
-      const of = rest.filter((p) => p.kind === kind)
-      if (of.length > 0) items.push({ label: kindLabel, items: of.map(link) })
-    }
-    const unclassified = rest.filter((p) => !KINDS.some(([k]) => k === p.kind))
-    items.push(...unclassified.map(link))
-  } else {
-    items.push(...rest.map(link))
+/** A folder is a group with the title of its index as name: the index first, then the pages of the folder. */
+function entry(all, page) {
+  const inside = all.filter((p) => p.slug !== page.slug && parent(p.slug) === page.slug).sort(byOrder)
+  if (inside.length === 0) return link(page)
+  return {
+    label: page.title,
+    ...(COLLAPSED.has(page.slug) ? { collapsed: true } : {}),
+    items: [link(page), ...inside.map((p) => entry(all, p))],
   }
-  return items
 }
 
 export function sidebar() {
-  const all = pages(ROOT)
-  const groups = []
-
-  for (const area of AREAS) {
-    const own = all.filter((p) => p.slug === area.dir || p.slug.startsWith(`${area.dir}/`))
-    if (own.length === 0) continue
-
-    if (!area.subdirs) {
-      groups.push({ label: area.label, items: arrange(own, area.dir) })
-      continue
-    }
-
-    const nested = (p) =>
-      area.subdirs.some(([sub]) => {
-        const dir = `${area.dir}/${sub}`
-        return p.slug === dir || p.slug.startsWith(`${dir}/`)
-      })
-    const items = arrange(own.filter((p) => !nested(p)), area.dir)
-    for (const [sub, subLabel] of area.subdirs) {
-      const dir = `${area.dir}/${sub}`
-      const inside = own.filter((p) => p.slug === dir || p.slug.startsWith(`${dir}/`))
-      if (inside.length === 0) continue
-      items.push({ label: subLabel, items: arrange(inside, dir) })
-    }
-    groups.push({ label: area.label, items })
-  }
-
-  const reference = all.filter((p) => p.slug.startsWith('reference')).sort(byOrderThenLabel)
-  groups.push({
-    label: 'Interface reference',
-    collapsed: true,
-    items: [
-      ...reference.filter((p) => p.slug === 'reference').map(link),
-      ...reference.filter((p) => p.slug !== 'reference').map(link),
-    ],
-  })
-
-  groups.push({
-    label: 'The project',
-    items: [
-      { label: 'Glossary', slug: 'glossary' },
-      { label: 'The boundary today', slug: 'boundary' },
-      { label: 'Roadmap', slug: 'roadmap' },
-    ],
-  })
-
-  return groups
+  const all = pages()
+  const top = all
+    .filter((p) => p.slug !== '' && parent(p.slug) === '')
+    .sort(byOrder)
+    .map((p) => entry(all, p))
+  return [...top.filter((e) => e.items), { label: PROJECT, items: top.filter((e) => !e.items) }]
 }
 
 /** Permanent: repointed when a target moves, never deleted, never chained. */
@@ -155,7 +82,7 @@ export const redirects = {
   '/guides/mods': '/modding',
   '/manual': '/modding',
   '/manual/addons-and-identity': '/modding/mod/identity',
-  '/manual/archetypes': '/modding/mod/archetypes',
+  '/manual/archetypes': '/modding/world/archetypes',
   '/manual/broadcast-and-rpc': '/modding/messaging/signals',
   '/manual/components': '/modding/world/components',
   '/manual/contact-events': '/modding/world/contact',
@@ -171,7 +98,7 @@ export const redirects = {
   '/manual/spatial-queries': '/modding/world/spatial',
   '/addons': '/modding/mod',
   '/addons/addons-and-identity': '/modding/mod/identity',
-  '/addons/archetypes': '/modding/mod/archetypes',
+  '/addons/archetypes': '/modding/world/archetypes',
   '/addons/mod-manifest': '/modding/mod/manifest',
   '/build': '/modding',
   '/build/body-decoration': '/modding/presentation/body-decoration',
@@ -194,6 +121,13 @@ export const redirects = {
   '/server/enabled-addons': '/server/enabled-mods',
   '/start/first-balloon': '/modding/first-mod',
   '/start/first-gamemode': '/modding/gamemodes',
+  '/start/cli': '/modding/cli',
+  '/start/account': '/modding/publish/account',
+  '/start/author': '/modding/publish',
+  '/start/publish': '/modding/publish',
+  '/start/tokens': '/modding/publish/pipeline',
+  '/modding/mod/walking-bodies': '/modding/world/walking-bodies',
+  '/modding/mod/archetypes': '/modding/world/archetypes',
   '/reference/broadcast': '/reference/signal',
   '/reference/rpc-out': '/reference/request',
   '/reference/gamemode': '/reference/spawn',

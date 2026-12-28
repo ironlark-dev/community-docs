@@ -1,34 +1,18 @@
 ---
-title: "Running a server"
-description: "Hosting a session, deciding what it runs, and working out why somebody cannot join."
+title: "For hosts"
+description: "Gives the pages for the host of a session: its mods, its configuration file and the cause when a player cannot connect."
 kind: explanation
 area: server
 sidebar:
-  order: 1
-  label: "What hosting means today"
+  order: 2
+  label: "Overview"
 ---
 
-Hosting today means running the game yourself with `--become-host`. There is no
-dedicated server — a host with nobody attached — and there is no port to forward.
-Both of those surprise people who have hosted other games, so both are covered below
-before anything else.
+The launcher starts Ironlark on your machine as the host of a session (refer to [Host a game](/start/run-a-server/)). A second player connects to your session with the "host identity" of your account, and you do not open a port in your router (refer to [How joining works](/server/connectivity/)).
 
-## Start here
-
-- [Run a server](/start/run-a-server/) — nothing to a session somebody has joined
-
-## Operating it
-
-- [Configuration](/server/configuration/) — `config/server.toml`, every section and every key
-- [Enabled mods](/server/enabled-mods/) — installed is not enabled; what a session runs, and in what order
-- [Grants](/server/grants/) — letting a cleanup or moderation mod reach what it did not create
-- [Per-mod settings](/server/mod-settings/) — switching one mod's own hooks off without disabling the mod
-- [Connectivity](/server/connectivity/) — why there is no port, and what carries traffic when a direct path fails
-- [Diagnose a failed join](/server/diagnose-a-failed-join/) — symptom, cause, fix
-
-## Not built yet
-
-A dedicated server you can start on a machine and leave running. What you configure
-today is read from the same file a dedicated server will read, so the work is not
-throwaway — see [Configuration](/server/configuration/), and
-[the roadmap](/roadmap/) for where this is going.
+- [Set mods in server.toml](/server/enabled-mods/) — Write the mods, the gamemode and the map of a session in a configuration file.
+- [Fix join problems](/server/diagnose-a-failed-join/) — Find the message, its cause and its correction when a player cannot connect to the session of a host.
+- [How joining works](/server/connectivity/) — Read how a player connects to a host, and which data each machine must send to the Internet.
+- [server.toml keys](/server/configuration/) — Read each table and key of the file `config/server.toml`, with its default value and the effect of an incorrect value.
+- [Give mods more rights](/server/grants/) — Write a row in the table `[grants]` to let one mod change or remove the entities that other mods added.
+- [Disable parts of a mod](/server/mod-settings/) — Write a table in the configuration file to disable input hooks of one mod, or its writes to bodies.

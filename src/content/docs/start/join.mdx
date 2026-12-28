@@ -1,0 +1,103 @@
+---
+title: "Join a game"
+description: "Use \"Join\" in the launcher to connect to the session of a different player, and see the result."
+kind: how-to
+area: start
+sidebar:
+  order: 3
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+With "Join" in the launcher, you connect your machine to a session that a
+different player hosts. On this page, that player is the host. A session is
+the world that one host operates, with its map, its mods and the machines that
+connect to it. A mod is a package
+that adds content or rules to a session.
+
+Before you start, you must have:
+
+- Ironlark on your machine, and a sign-in in the launcher (refer to
+  [Install Ironlark](/start/install/)).
+- A host that is in a session. The host starts it with **"Launch host"** (refer
+  to [Host a game](/start/run-a-server/)).
+- The version of Ironlark that the host has. Before each start, the launcher
+  installs the version from the Ironlark servers if it is different from the
+  installed version. Thus the host and you start Ironlark from the launcher.
+- The "host identity" of the host. This value identifies the account of the
+  host. The host gets it with **"Copy host identity"** at the bottom of the left
+  column of the launcher, below the name of the account. Then the host sends
+  the value to you.
+
+## Connect to the session
+
+<Steps>
+
+1. In the left column of the launcher, select **"Play"**.
+
+2. Select **"Join"**. A field with the label **"HOST"** and the text
+   "paste host identity" shows.
+
+3. Paste the "host identity" into the field **"HOST"**.
+
+4. Select **"Join host"**. While the launcher prepares, the button shows
+   the step of the launcher, for example **"Checking for game updates"**.
+
+5. Look at the Ironlark window. It shows "Establishing connection..." and then
+   "Synchronizing...". Then a panel shows at the top left. When you are in the
+   session, the first line of the panel is:
+
+   ```text
+   Ironlark - CLIENT - READY
+   ```
+
+</Steps>
+
+`READY` shows when the session gives you an entity to control. An entity is an
+object in the world of the session. Before that, the line ends with
+`CONNECTING...`. The mods of the host make this decision. While the Ironlark
+window is open, the launcher button shows **"Running"**.
+
+## The mods of the session
+
+The session uses the mods of the host, at the versions of the host. Ironlark
+on your machine must have each of these mods at the same version. Usually,
+Ironlark on your machine has only the mods that come with it, and the launcher
+gets no mods for you. Thus the host and you must have the same version of
+Ironlark.
+
+If a mod is missing or has a different version, the Ironlark window shows a
+message, for example:
+
+```text
+this session runs content this install does not have: mirren:lantern@0.3.0 (installed here at 0.2.0). Install it to join
+```
+
+If the button shows **"Getting the mods of the host"** during step 4, the
+launcher gets the mods of the host for you before Ironlark starts. This occurs
+only if the folder of Ironlark has the file `baseline-mods.toml` (refer to
+[Manage mods in the launcher](/start/mods/)).
+
+## When you cannot connect
+
+The causes that the host can find are on a different page (refer to
+[Fix join problems](/server/diagnose-a-failed-join/)).
+How the connection gets to the host is on a different page also (refer to
+[How joining works](/server/connectivity/)).
+
+You can correct these causes on your machine:
+
+| Message | Where it shows | Correction |
+|---|---|---|
+| "Paste the host identity to join." | Below the field **"HOST"** | Paste the "host identity" into the field. |
+| "This is not a host identity. The host gets it with Copy host identity." | Below the field **"HOST"** | Get the value from the host again, and paste all of it. |
+| "Establishing connection..." does not stop | In the Ironlark window | Close the Ironlark window. Make sure with the host that the session operates, and that the value is the "host identity" of the host. Then select **"Join host"** again. |
+| "this session runs content this install does not have: ..." | In the Ironlark window | Close the Ironlark window. Tell the host to close Ironlark and to start the session again with **"Launch host"**. Then select **"Join host"** again. |
+| "this server speaks protocol 2.0, you speak 1.0. Update whichever of the two is older" | In the Ironlark window | Close the Ironlark window. Tell the host to close Ironlark and to start the session again with **"Launch host"**. Then select **"Join host"** again. |
+
+The launcher accepts each value with the correct form, also the value of a
+person who does not host a session. Ironlark has no time limit for a host
+that does not reply, and it shows no message for this.
+
+The Ironlark window shows its message in its menu, below the line
+`Multiplayer Menu`.

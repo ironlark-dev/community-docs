@@ -1,0 +1,242 @@
+---
+title: "Make an entity walk"
+description: "An archetype declares keys that let the engine move its instance on the ground for a player and show an animation for each state."
+kind: how-to
+area: modding
+sidebar:
+  order: 5
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+An instance of an archetype that declares `ground` and a `shape` is a body from its spawn: the engine moves it on the ground (refer to [entity](/reference/entity/)). An archetype is a type of entity that a mod declares in its `mod.toml` file (refer to [Declare an entity type](/modding/world/archetypes/)).
+
+The ground step is the part of the engine that moves a body on each tick, 64 times in each second. With the keys of this page, a player makes the body go at three speeds, jump and stay lower, and each state shows its animation. The mod has no code for this. A block of `mod.toml` starts with `[[name]]`, and a record is a `{ ... }` value in a list.
+
+Before you start, you must have:
+
+- The mod of [Example of a body for each player](/modding/gamemodes/#example-of-a-body-for-each-player). It is a gamemode: the one mod of a session that gives each player a body.
+- A `.glb` file that holds a model and seven animations with the names `stand`, `step`, `stride`, `run`, `fall`, `low-stand` and `low-step`.
+
+## Make the body
+
+<Steps>
+
+1. Put your `.glb` file in the folder of the mod, with the name `robot.glb`.
+
+2. In `mod.toml` of the mod, replace the `[[declares.archetype]]` block with these blocks:
+
+   ```toml
+   [[needs]]
+   mod = "ironlark:std"
+   version = "^0.1"
+
+   [[declares.model]]
+   id = "robot"
+   file.path = "robot.glb"
+
+   [[declares.animation]]
+   id = "stand"
+   file.path = "robot.glb"
+   file.animation = "stand"
+
+   [[declares.animation]]
+   id = "step"
+   file.path = "robot.glb"
+   file.animation = "step"
+   velocity-forward = 1.5
+
+   [[declares.animation]]
+   id = "stride"
+   file.path = "robot.glb"
+   file.animation = "stride"
+   velocity-forward = 4.0
+
+   [[declares.animation]]
+   id = "run"
+   file.path = "robot.glb"
+   file.animation = "run"
+   velocity-forward = 6.0
+
+   [[declares.animation]]
+   id = "fall"
+   file.path = "robot.glb"
+   file.animation = "fall"
+
+   [[declares.animation]]
+   id = "low-stand"
+   file.path = "robot.glb"
+   file.animation = "low-stand"
+
+   [[declares.animation]]
+   id = "low-step"
+   file.path = "robot.glb"
+   file.animation = "low-step"
+
+   [[declares.archetype]]
+   id = "robot"
+   model = "robot"
+   shape.kind = "capsule"
+   shape.radius = 0.3
+   shape.height = 1.6
+   ground.speed = 4.0
+   ground.acceleration = 30.0
+   ground.braking = 20.0
+   ground.turn-speed = 540.0
+   ground.jump-height = 1.0
+   ground.step-height = 0.3
+   ground.slope-limit = 40.0
+   ground.backward-factor = 0.6
+   state-machines = [
+     "ironlark:std/state-machine/movement",
+     "ironlark:std/state-machine/pace",
+     "ironlark:std/state-machine/stance",
+   ]
+   engine-events = [
+     { event = "started-moving", to = "moving" },
+     { event = "stopped-moving", to = "still" },
+     { event = "left-ground", to = "airborne" },
+     { event = "landed", to = "still" },
+   ]
+   held-inputs = [
+     { input = "ironlark:std/hook/sprint", to = "fast" },
+     { input = "ironlark:std/hook/walk", to = "slow" },
+     { input = "ironlark:std/hook/crouch", to = "lowered" },
+   ]
+   state-factors = [
+     { states = ["slow"], speed = 0.375 },
+     { states = ["fast", "upright"], speed = 1.5 },
+     { states = ["lowered"], speed = 0.3, jump-height = 0.0, height = 0.6 },
+   ]
+   state-animations = [
+     { states = ["still"], animations = ["stand"] },
+     { states = ["moving"], animations = ["step", "stride", "run"] },
+     { states = ["airborne"], animations = ["fall"] },
+     { states = ["still", "lowered"], animations = ["low-stand"] },
+     { states = ["moving", "lowered"], animations = ["low-step"] },
+   ]
+   ```
+
+   The mod `ironlark:std` comes with the engine. It declares the three state machines and the three input hooks of the archetype. The `[[needs]]` block adds it to each session that has your mod.
+
+3. In `server/src/lib.rs`, replace each `Walker` with `Robot`.
+
+   `ironlark::declares!` in the module `protocol` makes `protocol::archetype::Robot` from the archetype block.
+
+4. In the folder of the mod, make the code with `ironlark-cli mod build` (refer to [Make your first mod](/modding/first-mod/)).
+
+5. Put a copy of `mod.toml`, `robot.glb` and the `.wasm` file of the mod into `assets/workshop/<author>/<mod>` in the folder of `ironlark-game`.
+
+   `assets/workshop` of the install also holds `ironlark:std`.
+
+6. Do steps 2 and 3 of [Load the mod in a session](/modding/first-mod/#load-the-mod-in-a-session). Add `--gamemode <author>:<mod>` to the command.
+
+   The install has a different gamemode, and `--gamemode` selects your mod (refer to [Set mods in server.toml](/server/enabled-mods/#the-gamemode)).
+
+7. In the window of `ironlark-game`, hold the key `W` of the keyboard.
+
+   The ground step moves your body forward at 4 `m/s`, and the body shows `stride`.
+
+</Steps>
+
+## The result of each key of the keyboard
+
+`W`, `A`, `S`, `D` and `Space` are keys of the engine. `Ctrl`, `Shift` and `C` are the controls of the input hooks of `ironlark:std`. A player cannot change these keys.
+
+| The player holds | States | Speed | The body shows |
+|---|---|---|---|
+| No key | `still`, `normal`, `upright` | 0 | `stand` |
+| `W` | `moving`, `normal`, `upright` | 4 `m/s` | `stride` |
+| `W` and `Ctrl` | `moving`, `slow`, `upright` | 1.5 `m/s` | `step` |
+| `W` and `Shift` | `moving`, `fast`, `upright` | 6 `m/s` | `run` |
+| `W` and `C` | `moving`, `normal`, `lowered` | 1.2 `m/s` | `low-step` |
+| `C` | `still`, `normal`, `lowered` | 0 | `low-stand` |
+| `Space` (one push) | `airborne`, `normal`, `upright` | | `fall` |
+
+The body turns with the view of its player. Thus `S` moves the body to the rear at the speed times `backward-factor`, which is 2.4 `m/s`. While the body is `lowered`, `Space` does not lift it, because `jump-height = 0.0`.
+
+## The keys of `ground`
+
+`ground` is a table: a group of keys. The example writes each key as `ground.<key>`.
+
+| Key | Default | Effect |
+|---|---|---|
+| `speed` | necessary | The speed when the player holds `W`, in `m/s`. |
+| `acceleration` | necessary | How much the speed increases in each second, in `m/s`. |
+| `braking` | `acceleration` | How much the speed decreases in each second, in `m/s`. |
+| `turn-speed` | necessary | How many `degrees` the body turns in each second to the direction of its travel. Only with `travel` (refer to [Changes from the code of a mod](#changes-from-the-code-of-a-mod)). |
+| `jump-height` | necessary | How high a jump lifts the body, in `m`. |
+| `step-height` | necessary | The highest step that the body goes up, in `m`. |
+| `slope-limit` | necessary | The largest slope that the body goes up, in `degrees`. |
+| `backward-factor` | 1 | The speed to the rear is `speed` times this value, from 0 to 1. |
+| `sideways-factor` | 1 | The speed to the side is `speed` times this value, from 0 to 1. |
+| `moving-above` | height of the shape times 0.2 / 1.8 | Above this speed in `m/s`, the engine finds that the body starts to move. |
+| `still-below` | height of the shape times 0.1 / 1.8 | Below this speed in `m/s`, the engine finds that the body stops. Not more than `moving-above`. |
+
+Each value is 0 or more. For a value out of its limits, the engine does not load the mod (refer to [An incorrect manifest](/modding/mod/manifest/#an-incorrect-manifest)).
+
+## The state machines
+
+A state machine is a set of states. Each machine of the example is in one of its states at a time, and it changes only along its `transitions`. `ironlark:std` declares these three:
+
+| Machine | States | Start state | In the example, it changes by |
+|---|---|---|---|
+| `movement` | `still`, `moving`, `airborne` | `still` | `engine-events` |
+| `pace` | `slow`, `normal`, `fast` | `normal` | `held-inputs` |
+| `stance` | `upright`, `lowered` | `upright` | `held-inputs` |
+
+The engine changes `movement` only with the `engine-events` records of the archetype. A record changes a machine to `to` when the condition of its `event` occurs (refer to [`[[declares.archetype]]`](/modding/mod/manifest/#declaresarchetype)).
+
+| `event` | The condition |
+|---|---|
+| `started-moving` | The body is on the ground with a speed above `moving-above`. Before that, the engine found the body stopped, or the body was off the ground. |
+| `stopped-moving` | The body is on the ground, and its speed decreases below `still-below`. |
+| `left-ground` | The body goes off the ground, for example after a jump. |
+| `landed` | The body touches the ground again. |
+
+To show a different animation while the body goes up, also add `ironlark:std/state-machine/air` and records for `started-rising` and `started-falling`.
+
+The archetype names machines, states, input hooks and animations. If no enabled mod declares one of them, the session does not use the archetype.
+
+## Controls that change states
+
+The `input` of a `held-inputs` record is an input hook. While the player that controls the body holds a control of that hook, the machine that has the state `to` changes to `to` (refer to [`[[declares.archetype]]`](/modding/mod/manifest/#declaresarchetype)).
+
+| Input hook of `ironlark:std` | Controls |
+|---|---|
+| `walk` | `Ctrl`, left and right |
+| `sprint` | `Shift`, left and right |
+| `crouch` | `C` |
+
+- When the player holds the controls of two records for one machine, the first record applies. In the example, `Shift` and `Ctrl` together give `fast`.
+- When the player holds no control of its records, the machine changes back to its start state.
+- A change that makes the shape higher occurs only when the higher shape has space. Until then, the engine tries again on each tick.
+- When the control of the body stops, the engine changes these machines back to their start states, if the higher shape has space.
+- `held-inputs` reads the controls of a hook also when `disabled-hooks` disables that hook (refer to [Disable parts of a mod](/server/mod-settings/)).
+
+## Values that change with the states
+
+While the body is in all `states` of a `state-factors` record, each other key of the record multiplies the `ground` key with the same name. `height` multiplies the height of the shape (refer to [`[[declares.archetype]]`](/modding/mod/manifest/#declaresarchetype)).
+
+- When two or more records apply, their values multiply. The `fast` record names `upright`. Thus `W`, `C` and `Shift` together give 4 times 0.3, which is 1.2 `m/s`.
+- The bottom of the shape does not move. The model does not change: the animation of the state shows the body lower.
+- No state changes `step-height`, `slope-limit`, `backward-factor`, `sideways-factor`, `moving-above` and `still-below`.
+- The ground step reads each machine that `state-factors` names or that `held-inputs` changes, and each machine that one of them operates in. With more than 8, the engine does not use the archetype.
+
+## The animation of each state
+
+In the example, the model and its animations are in one file, and no block has a `rig-spec`. Thus the animations move the bones of that model.
+
+A `state-animations` record applies while the body is in all of its `states`. Of the records that apply, the body shows the record with the most states. Of two records with the same number of states, it shows the first. Thus a body in `still` and `lowered` shows `low-stand`, not `stand`.
+
+A record with more than one animation plays the two animations with the forward speeds nearest to the forward speed of the body (refer to [`play-animation`](/reference/entity/#play-animation)). The forward speed of an animation is its `velocity-forward` in `m/s`, or a speed that the engine measures. Each animation of the record must have a different speed, and the record must loop. If not, the engine does not use the archetype.
+
+## Changes from the code of a mod
+
+| Function | Half of the mod | Effect |
+|---|---|---|
+| [`set-facing`](/reference/entity/#set-facing), in Rust `entity.set_facing(Facing::Travel).await` | Server half | With `travel`, the body turns to its direction of travel at `turn-speed`. With `view`, the default for a body that a player controls, it turns with the view of the player. |
+| [`enter-state`](/reference/entity/#enter-state), in Rust `entity.enter_state(state).await` | Server half | Changes a machine. While a player controls the body, a change of a machine that the ground step reads gives the error `DecidedByPlayer` (code 12). |
+| [`enter-state-of-each`](/reference/entity-states/), in Rust `world::enter_state_of_each(moves).await` | Server half or client half | Changes the states of many entities. A client half changes only the machines of the body of its player that the ground step reads and `held-inputs` does not change. The change goes into the next input of the player, and the ground step of that input makes it. |
+
+The server half of a mod operates on the host of the session, and the client half on the machine of each player.

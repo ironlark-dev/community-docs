@@ -1,0 +1,182 @@
+---
+kind: reference
+area: reference
+title: "ironlark-game command line"
+description: "This page gives each option, environment variable, folder, file and exit code of the program `ironlark-game`."
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+`ironlark-game` is the Ironlark program. It opens the window, signs in to the platform, and starts a session or connects to one. The platform is the Ironlark servers that keep the accounts, the releases of Ironlark and the mods of authors. This page gives each item that you can give to `ironlark-game` on a command line, and each exit code that it gives back.
+
+The command-line tool `ironlark-cli` is a different program. It makes and sends mods (refer to [ironlark-cli command line](/reference/cli/)).
+
+The launcher starts `ironlark-game` with the options `-c`, `-i` and `-s`, the environment variables `IRONLARK_SESSION_TOKEN` and `RUST_LOG`, and `--become-host` with `--map`, or `--connect-to`. For a start folder of the launcher, it also gives `--content` and `--config` (refer to [Host a game](/start/run-a-server/) and [Join a game](/start/join/)). When you start `ironlark-game` without the launcher, you give these items. For the sign-in, you give `-e` and `-p`, not `IRONLARK_SESSION_TOKEN`.
+
+| Word | Meaning on this page |
+|---|---|
+| host | the machine that you start with `--become-host` |
+| machine that connects | a machine that you start with `--connect-to` |
+| start folder | the folder in which you start `ironlark-game` |
+| install folder | the folder of `ironlark-game` if it contains a folder `assets`. If not, the start folder. |
+| content folder | the folder that contains the folder `workshop` with the mods |
+| map mod | a mod with a file `map.toml` |
+| gamemode mod | a mod with `"gamemode"` in the key `roles` of its `mod.toml`. It controls the rules of the session. |
+
+## Example command
+
+This command starts a session on this machine. Before you start it, make sure of these items:
+
+- The launcher installed `ironlark-game` in the folder `.ironlark` in the folder `$HOME`.
+- The folder `ironlark-content` in the folder `$HOME` contains `workshop/<author>/<mod>/` for each of your mods.
+- One of these mods is a map mod. Replace `<author>:<mod>` with its ID.
+- Replace `<email>` and `<password>` with the `Email` and the `Password` of your account.
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+
+```powershell
+& "$HOME\.ironlark\ironlark-game.exe" --become-host `
+  --content "$HOME\ironlark-content" `
+  --map <author>:<mod> `
+  -c https://api.dev.ironlark.ywa.red `
+  -i https://auth.dev.ironlark.ywa.red `
+  -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket `
+  -e <email> -p <password>
+```
+
+  </TabItem>
+  <TabItem label="Linux">
+
+```sh
+~/.ironlark/ironlark-game --become-host \
+  --content ~/ironlark-content \
+  --map <author>:<mod> \
+  -c https://api.dev.ironlark.ywa.red \
+  -i https://auth.dev.ironlark.ywa.red \
+  -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket \
+  -e <email> -p <password>
+```
+
+  </TabItem>
+</Tabs>
+
+The log file is `logs/host.log` in the start folder. It gives the install folder in the line `install:`, the content folder in the line `content:`, and the map in the lines `Map:`. With this command and the map mod `mirren:field`, the log has these lines. The time at the start of each line is not shown:
+
+```text
+ INFO ironlark_game::plugins::workshop: content: /home/mirren/ironlark-content (configured)
+ INFO ironlark_game::plugins::map::loader: Map: loading 'mirren:field' (gltf=field.glb)
+ INFO ironlark_game::plugins::map::colliders: Map: loaded
+```
+
+On Windows, `ironlark-game` shows no message in the command window. Read the log file.
+
+To select the mods and the gamemode mod of the session, refer to [Set mods in server.toml](/server/enabled-mods/).
+
+## Options
+
+`ironlark-game` accepts only options. An item that is not an option gives the exit code 2.
+
+| Option | Value | Default | Function |
+|---|---|---|---|
+| `-b`, `--become-host` | none | off | Starts a session on this machine. If you also give `--connect-to`, `--become-host` applies. |
+| `--connect-to` | the ID of the account of the host. The launcher copies it with "Copy host identity". | empty | Connects to the session of that host. `ironlark-game` does not examine the value before it connects. |
+| `--map` | `<author>:<mod>`, a map mod | `[session] map` of the configuration file. If it has none, the default map of the engine. | Sets the map of the session. Only the host uses it. A machine that connects loads the map of the host. |
+| `--gamemode` | `<author>:<mod>`, a gamemode mod | `[session] gamemode` of the configuration file | Sets the gamemode mod of the session. Only the host uses it. |
+| `--config` | the path of a file | `config/server.toml` in the install folder | Sets the configuration file (refer to [server.toml keys](/server/configuration/)). If no file is at the path, `ironlark-game` uses the default values and writes no message. |
+| `--content` | the full path of a folder | `[content] root` of the configuration file. If it has none, the folder `assets` in the install folder. | Sets the content folder. Each mod is in `workshop/<author>/<mod>/` in this folder. |
+| `-c`, `--core-server-address` | an address | `http://127.0.0.1:8080` | Sets the address of the platform. |
+| `-i`, `--idm-server-address` | an address | `http://127.0.0.1:4433` | Sets the sign-in address. `ironlark-game` signs in there at each start. |
+| `-s`, `--signaling-server-address` | an address | `ws://127.0.0.1:8000/connection/websocket` | Sets the address that connects the players of a session. |
+| `-e`, `--email` | the `Email` of your account | an account for tests. It is not your account. | Sets the `Email` of the account for the sign-in. Not used when `IRONLARK_SESSION_TOKEN` has a value. |
+| `-p`, `--password` | the `Password` of your account | the `Password` of the account for tests | Sets the `Password` for the sign-in. Not used when `IRONLARK_SESSION_TOKEN` has a value. |
+| `--ice-servers` | `stun:` and `turn:` addresses, with a comma between two addresses | the list that the platform gives | Replaces the list of servers that help two machines connect (refer to [How joining works](/server/connectivity/)). |
+| `--turn-username` | text | empty | Sets the name of the account on the `turn:` servers of `--ice-servers`. Not used without `--ice-servers`. |
+| `--turn-password` | text | empty | Sets the password of the account on the `turn:` servers of `--ice-servers`. Not used without `--ice-servers`. |
+| `--ice-transport-policy` | `all` or `relay` | `all` | With `relay`, the machine connects only through a `turn:` server. It is not necessary for a host. |
+| `--uncapped` | none | off | Removes the limit on the number of frames for each second, for this start only. It is not necessary for a host. |
+| `--save-frame` | the path of a file | none | Writes one frame of the window to the file when the world shows. The extension of the file sets the type of the file, for example `.png`. It is not necessary for a host. |
+| `--browser-video` | a YouTube link, or the ID of 11 letters, numbers, `-` and `_` that the link contains | none | Shows the YouTube link on a surface in the world. It is not necessary for a host. |
+| `--write-baseline-pins` | the path of a file | none | Writes to the file the mods that the engine enables in each session, and the mods that are necessary for them, each with its version. Then `ironlark-game` stops. It writes no log file. It is not necessary for a host. |
+| `-h`, `--help` | none | | On Linux, shows the list of options. Then `ironlark-game` stops. On Windows, the command window shows no text. This table gives each option. |
+| `-V`, `--version` | none | | On Linux, shows the version. Then `ironlark-game` stops. |
+
+With no `--become-host` and no `--connect-to`, `ironlark-game` signs in and opens its menu.
+
+Without `IRONLARK_SESSION_TOKEN`, give `-e` and `-p` with your account. The defaults of `-e` and `-p` are of no use to you.
+
+A host without the launcher finds the ID of its account in its log file, in the line `authenticated`, after `user=`.
+
+Give `--content` and `[content] root` as a full path. If the path is not full, `ironlark-game` finds the mods in the start folder, but it loads their model files from the folder of `ironlark-game`. Then the map does not load.
+
+## Environment variables
+
+| Environment variable | Set by | Function |
+|---|---|---|
+| `IRONLARK_SESSION_TOKEN` | the launcher | Contains the sign-in that the launcher made. Do not show this value to other persons. A person with this value can use the account. |
+| `RUST_LOG` | the launcher, or you | Adds rules to the log file, with a comma between two rules, for example `ironlark::net=trace`. On Linux, the command window continues to show only the messages of `INFO`, `WARN` and `ERROR`. |
+| `XDG_RUNTIME_DIR` | the system, on Linux | Gives the folder in which `ironlark-game` looks for the sound server. `ironlark-game` also makes there the temporary folder for a YouTube link on a surface. |
+| `XDG_CONFIG_HOME` | the system, on Linux | Gives the folder of the configuration file of a player. It applies only when its value starts with `/`. |
+
+When `IRONLARK_SESSION_TOKEN` has a value, `ironlark-game` uses that sign-in at the address of `-i`. An empty value, or a value with only spaces, counts as no value. `ironlark-game` reads `IRONLARK_SESSION_TOKEN` one time at the start, and then removes it.
+
+## File paths
+
+In the name of the log file, `<role>` is `host` with `--become-host`, `client` with `--connect-to`, and `game` without the two options.
+
+| Item | Windows | Linux |
+|---|---|---|
+| Install folder that the launcher makes | `%USERPROFILE%\.ironlark` | `~/.ironlark` |
+| Configuration file, with no `--config` | `<install folder>\config\server.toml` | `<install folder>/config/server.toml` |
+| Content folder, with no `--content` and no `[content] root` | `<install folder>\assets` | `<install folder>/assets` |
+| One mod | `<content folder>\workshop\<author>\<mod>\` | `<content folder>/workshop/<author>/<mod>/` |
+| Log file | `logs\<role>.log` in the start folder | `logs/<role>.log` in the start folder |
+| Log files of the three starts before | `logs\<role>.1.log` to `logs\<role>.3.log` | `logs/<role>.1.log` to `logs/<role>.3.log` |
+| Configuration file of a player (refer to [settings.toml keys](/reference/settings/)) | `C:\Users\<name>\AppData\Roaming\ironlark-game\settings.toml`, in the folder `FOLDERID_RoamingAppData` that Windows gives | `$XDG_CONFIG_HOME/ironlark-game/settings.toml` if the value of `XDG_CONFIG_HOME` starts with `/`. If not, `~/.config/ironlark-game/settings.toml`. |
+| Temporary folder for a YouTube link on a surface | `ironlark-browser-<process ID>` in the temporary folder of the system | `$XDG_RUNTIME_DIR/ironlark-browser-<process ID>`. If `XDG_RUNTIME_DIR` has no value, the temporary folder of the system. |
+
+`ironlark-game` removes the temporary folder for a YouTube link when the window closes. After **Exit** in the menu that shows when there is no session, the folder stays. The folder also stays if the path of the folder is not UTF-8. It also stays if the part of `ironlark-game` that shows web pages stops at the first step of its start. On Linux, the next start that shows a YouTube link removes it. You can also remove the folder (refer to the table above) when `ironlark-game` does not operate.
+
+## Exit codes
+
+On Linux, `ironlark-game` writes each message to the log file and to the command window. These messages go only to the command window:
+
+- the messages of exit code 2
+- the two messages about `logs`
+- the message about `RUST_LOG`
+- all messages of `--write-baseline-pins`.
+
+ On Windows, `ironlark-game` is a window program and shows no message in the command window. Read the log file.
+
+| Exit code | Cause | Message |
+|---|---|---|
+| 0 | The window closes. | |
+| 0 | The player selects **Exit** in the menu that shows when there is no session, or **Quit** in the menu of the session. | |
+| 0 | `--help` or `--version`, or `--write-baseline-pins` wrote its file. | |
+| 1 | `ironlark-game` cannot make the folder `logs` or the log file. | `cannot create the logs directory: <reason>`, `cannot create the log file logs/<role>.log: <reason>` |
+| 1 | The configuration file has an error. `ironlark-game` opens no window. | for example `cannot read <path>: <reason>`, `invalid <path>: <reason>` |
+| 1 | The sign-in with `-e` and `-p` is not correct, or the sign-in address is not available. | `authentication failed: <reason>`, then `cannot proceed without authentication, exiting` |
+| 1 | The sign-in stops before it gives a result. | `the authentication task died before answering` |
+| 1 | The platform does not accept the sign-in of `IRONLARK_SESSION_TOKEN`. | `the session this process was started with is no longer valid; launch the game from the launcher again to get a fresh one` |
+| 1 | On the host, the mods of the session are not correct, or the table `[grants]` of the configuration file is not correct (refer to [Give mods more rights](/server/grants/)). The session does not start. | the cause, for example `this session's mods cannot be resolved: ...` |
+| 1 | On the host, the mod of `--gamemode` or `[session] gamemode` is not a gamemode mod that the session enables. The session does not start. | `gamemode '<id>' is not installed; available: <ids>`, or `gamemode '<id>' was selected, but no installed mod fills the gamemode role` |
+| 1 | On the host, no gamemode mod is selected and the session enables two or more. The session does not start. | `several installed mods fill the gamemode role and none was selected; name one of these in [session] gamemode: <ids>` |
+| 1 | On the host, the gamemode mod stops after it turned off the default spawn of the host. The session ends. | `the gamemode <id> is out and it had already taken over spawning, so no player can be given a body` |
+| 1 | `--write-baseline-pins` cannot write its file. | `no pins written: <reason>` |
+| 1 | The engine finds a defect in its list of components at the start. | `accessible-component row is broken: <defect>` |
+| 2 | The command line has an error. | `error: unexpected argument '<item>' found`, `error: invalid value '<value>' for '<option>'`, `error: a value is required for '<option>' but none was supplied` |
+
+## Messages that do not stop the program
+
+| Cause | Result | Message |
+|---|---|---|
+| The map of the session is not installed on the host. | The session ends. | `Map: '<id>' not in registry; available: [<ids>]` |
+| The map of the host is not installed on a machine that connects. | The session ends. | `this session is on the map <id>, which is not installed here` |
+| With `relay`, the platform gives no `turn:` server. | The session ends. | `no relay is available and the transport policy allows no other path` |
+| The content folder is not there. | The session has no mods. | `workshop: cannot read <content folder>/workshop: <reason>` |
+| A `turn:` address has no name or no password. | The `turn:` server does not accept the machine. | `a relay is configured without credentials; it will reject the allocation` |
+| The value of `--browser-video` is not a YouTube link. | No link shows. | `not a YouTube video` |
+| `--save-frame` wrote no frame. | `ironlark-game` continues. | `--save-frame: no frame was written to <file>; the reason is logged above` |
+| A rule of `RUST_LOG` is not correct. | `ironlark-game` does not use that rule. | `[logging] ignoring bad RUST_LOG directive '<rule>': <reason>` |

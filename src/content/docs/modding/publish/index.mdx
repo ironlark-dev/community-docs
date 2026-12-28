@@ -1,0 +1,211 @@
+---
+title: "Publish a mod"
+description: "Send a mod to the platform with the command-line tool and read the result."
+kind: how-to
+area: modding
+sidebar:
+  order: 110
+  label: "Publish from your computer"
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+This page tells you how to send one version of a mod to the Ironlark platform
+with the command-line tool `ironlark-cli`. The platform is the Ironlark servers
+that keep the accounts, the releases of Ironlark and the mods of authors. An upload is one operation of
+`ironlark-cli mod publish` on the platform, from the first file to its result.
+The platform examines each upload before it keeps the version.
+
+## Before you start
+
+You must have these items:
+
+- The command-line tool `ironlark-cli` (refer to [Install ironlark-cli](/modding/cli/)).
+- A mod folder with the file `mod.toml` and the `.wasm` files that
+  `ironlark-cli mod build` puts in it (refer to [Make your first mod](/modding/first-mod/)).
+- An account on the platform. To get one, send a request for access in
+  [Discord](https://discord.gg/jAQU93uMy4).
+
+The ID of the mod, `<mod_id>` in the lines of the tool, has two parts:
+your handle and the name of the mod folder. The folders above the mod folder do
+not change the ID of the mod. The name of the mod folder has the rule of a handle
+(refer to [the rule for a handle](#the-rule-for-a-handle)), but it has 1 to 64
+symbols.
+
+The version is the value of `version` in the group `[mod]` of `mod.toml`, for
+example `0.1.0`. It has no part after a `+`. Without a correct value, the tool
+does not send the mod.
+
+## Send the mod
+
+<Steps>
+
+1. Sign in with your account (refer to
+   [Sign in to publish](/modding/publish/account/) for the
+   procedure and the error messages):
+
+   ```sh
+   ironlark-cli account signin
+   ```
+
+2. <span id="get-an-author-handle"></span>Get an author handle. Do this step
+   one time for each account:
+
+   ```sh
+   ironlark-cli author create mirren
+   ```
+
+   When the platform accepts the handle, the tool shows this line:
+
+   ```text
+   author mirren created
+   ```
+
+   On the site, the page "Author dashboard" at
+   `https://ironlark.net/workshop/creator` does the same with the button
+   "Claim handle".
+
+3. In a command window, go to the mod folder, the folder that contains `mod.toml`.
+
+4. Send the mod:
+
+   ```sh
+   ironlark-cli mod publish
+   ```
+
+   The tool shows lines of these forms while it operates:
+
+   | Line | Meaning |
+   |---|---|
+   | `<n> files, <size>; sending <n> files, <size> (<n> already stored)` | All the files of the upload, and the files that the platform does not have |
+   | `not sent: <files and folders>` | The files and folders of the mod folder that the tool does not send |
+   | `checking` | The tool waits for the checks of the platform |
+   | `passed` | The checks found no problem in the upload |
+   | `storing` | The platform puts the files of the version in its store |
+
+   If the tool shows a message that starts with this line, go to the mod
+   folder and do the command again:
+
+   ```text
+   error: no `mod.toml` here or in any directory above <folder>: ...
+   ```
+
+5. Read the last line. The last line is the one line that the tool writes on
+   standard output at the end. In a command window, the `error:` lines show
+   after it.
+
+   | Last line | Meaning |
+   |---|---|
+   | `accepted <mod_id>@<version>` | The platform keeps the version |
+   | `refused <mod_id>@<version>` | The platform does not keep the version. The `error:` lines below it give each cause |
+
+   When the platform keeps the version, the output has this form:
+
+   ```text
+   <n> files, <size>; sending <n> files, <size> (<n> already stored)
+   checking
+   passed
+   storing
+   accepted <mod_id>@<version>
+   ```
+
+   When the checks find a problem, the output has this form. A cause about one
+   file starts with the path of the file.
+
+   ```text
+   <n> files, <size>; sending <n> files, <size> (<n> already stored)
+   checking
+   refused <mod_id>@<version>
+   error: the platform's checks refused it
+     <cause>
+   ```
+
+</Steps>
+
+<Aside type="caution" title="An upload that no check examines">
+The platform keeps a version only after its checks examine the upload. While
+the tool waits for the checks, it shows `checking`. If no check starts before
+the time limit of the platform, the tool shows these lines:
+
+```text
+refused <mod_id>@<version>
+error: the platform's checks refused it
+  was not checked in time; publish again
+```
+
+You can then send the same version again. If you get this cause each time,
+tell the persons who operate the platform in [Discord](https://discord.gg/jAQU93uMy4).
+</Aside>
+
+## The rule for a handle
+
+A handle has 3 to 32 symbols: the letters `a` to `z`, the numbers `0` to `9`,
+and `-`. It starts with a letter or a number. Each `-` has a letter or a number
+on its two sides.
+
+The tool does not send a handle that does not agree with this rule. It shows a
+message of this form, and the exit code is 1:
+
+```text
+error: '<handle>' is not a usable handle: <rule>
+  at the command line
+```
+
+An account has one author. The platform does not accept a second handle for an
+account, a handle of a different account, or a handle that the platform keeps.
+For these three causes, the tool shows a message that starts with one of these
+lines, in the same sequence. The exit code is 1.
+
+```text
+error: this account already holds an author; see it with `ironlark-cli account show`
+error: another account holds that handle; choose another with `ironlark-cli author create <handle>`
+error: the platform keeps that handle; choose another with `ironlark-cli author create <handle>`
+```
+
+## The files that the tool sends
+
+The tool sends each file of the mod folder and of the folders in it, if the
+platform accepts its type. It does not follow links. To see the list and send
+no file, do `ironlark-cli mod files` in the mod folder. This command also
+operates only after you sign in.
+
+The platform sets a maximum number of bytes for each type of file. If a file
+has more bytes, the tool stops before it sends a file. It shows the file, its
+number of bytes and the maximum.
+
+The platform does not replace a version that it keeps. To send a change,
+increase `version` in `mod.toml` and send the mod again. The tool does not send
+a file again when the platform keeps a file with the same content.
+
+## When the tool stops before its last line
+
+If the tool stops before `checking`, the upload stays open for a time limit of
+the platform. Do `ironlark-cli mod publish` again with the same files. The tool
+then sends only the files that the platform did not get.
+
+To send different files for the same version, stop the open upload first. In
+the mod folder, do this command:
+
+```sh
+ironlark-cli upload cancel
+```
+
+The tool stops only an open upload. After `checking`, it cannot stop the
+upload, and its last line is `retry <mod_id>@<version>`.
+
+If you stop the tool after `checking`, the upload continues on the platform. Do
+`ironlark-cli mod publish` again with the same files. If the upload continues,
+the tool waits for its result again. If the platform keeps the version, the
+tool shows a message that starts with this line:
+
+```text
+error: this version is published and is never replaced; raise `version` in `mod.toml` and publish again
+```
+
+For each last line and exit code, refer to
+[ironlark-cli command line](/reference/cli/#mod-publish).
+
+## Other pages in this group
+
+- [Sign in to publish](/modding/publish/account/)
+- [Publish automatically](/modding/publish/pipeline/)
