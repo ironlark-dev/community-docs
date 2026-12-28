@@ -1,115 +1,100 @@
 ---
-title: "Linux: sound and devices"
-description: "Which output the game takes on Linux, how to see it in the log, and what to do when the game is the only silent application on the machine."
+title: "Fix sound on Linux"
+description: "Find the cause when Ironlark on Linux plays no sound or plays it on the incorrect device, and correct it."
 kind: how-to
 area: start
 sidebar:
   order: 5
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
 
-Everything here is about one question: which output the game plays through. On Linux
-that question has more than one answer, and the machine does not always agree with
-itself about which is right.
+This page is for a player on Linux who hears no sound from Ironlark, or who hears it from the incorrect device.
 
-## See which output was taken
+Ironlark plays only the sounds that the mods of a session play. If no mod of your session plays a sound, you hear no sound, and that is correct.
 
-The game states it once, at startup, and you do not need to raise the log level:
+## Find the cause
 
-```bash
-grep 'stage="output"' logs/game.log
-```
+<Steps>
 
-A healthy line names the output and the format the machine reports for it:
+1. In a session, push Escape to open the menu. Then select the tab **Sound**.
 
-```
+2. Under **Volume**, make sure that each value is more than 0.
+
+3. Under **Mods in this session**, make sure that the control of each mod is on.
+
+4. Under **Output**, in the list **Device**, select the device that you listen to.
+
+   Ironlark keeps your selection (refer to [settings.toml keys](/reference/settings/)).
+
+   If the list shows only **System default**, select the device in the volume control of your system. Ironlark plays through that device.
+
+5. Open the volume control of your system. Make sure that the entry of Ironlark is on and its volume is more than 0.
+
+   The volume control shows one entry for each program that plays sound. With PipeWire or PulseAudio, the name of the entry of Ironlark contains `ironlark-game`.
+
+6. Show the sound messages in the log of Ironlark (the file in which Ironlark records its operation):
+
+   ```sh
+   grep 'ironlark::audio' ~/.ironlark/logs/host.log
+   ```
+
+   Or open the file `~/.ironlark/logs/host.log`, and find `ironlark::audio` in it.
+
+   If you connected to the session of a different player, use `client.log`. If you changed "Install location" in the launcher, the folder `logs` is in that folder.
+
+7. Find each message in the table below, and do its correction.
+
+   You hear the sounds of the mods.
+
+</Steps>
+
+## The messages about sound
+
+An example from a machine with PipeWire:
+
+```text
 INFO ironlark::audio: opened stage="output" output=PipeWire Sound Server (44100 Hz, 2 ch, F32)
 ```
 
-The role in the filename follows how you started: `host.log` with `--become-host`,
-`client.log` with `--connect-to`, `game.log` otherwise.
+The time at the start of each line is not shown here.
 
-## The game is the only application with no sound
+| Message | Cause | Correction |
+|---|---|---|
+| `mod audio is off: nothing a mod plays is heard here` | Your configuration file `settings.toml` has `enabled = false` in the table `[audio]`. | Close Ironlark. In `settings.toml`, remove the line `enabled = false`. Start Ironlark again. |
+| `what this machine will let through` | `gains=` gives the value of each sound type. `muted_mods=` gives the mods that you stopped. | If a value is 0, do step 2. If a mod is in `muted_mods=`, do step 3. |
+| `opened, this machine's own choice` | Ironlark plays through the device that your system selects. | If you hear no sound, do step 4. On a system with PipeWire, also install the sound module (refer to the section below). |
+| `opened` | Ironlark plays through the device that `output=` gives. | If you do not listen to that device, do step 4. |
+| `did not open` | Ironlark did not open the device that you selected in step 4. It uses **System default**. | In step 4, select a different device or **System default**. |
+| `no output of this machine's is called that` | The key `device` in `settings.toml` gives no device of this machine. Ironlark uses **System default**. | Do step 4. |
+| `no output opened, this session is silent` | Ironlark found no device that it can open. Ironlark continues with no sound. | Install the sound module (refer to the section below). |
+| `the first sound of this session started` | A sound started on the device. | Do steps 2 to 5 again. |
+| `outlived the longest this build accepts and was stopped` | A sound did not get to its end in 20 seconds. The device does not accept the sound. | Select a different device in step 4. |
 
-That symptom has one common cause on Linux, and it is not the game's settings.
+## Install the sound module
 
-A desktop runs a sound server — PipeWire on most systems now, PulseAudio before it —
-and the server owns the hardware. Applications reach it in one of two ways: they speak
-the server's own protocol, or they go through ALSA and rely on ALSA's `default` being
-routed to the server. That routing is a configuration file, and it is not always in
-place. When it is missing, `default` addresses a sound card directly — often the first
-one, which on a machine with an external interface is the one nobody is listening to.
+The sound module connects Ironlark to the sound server PipeWire or PulseAudio.
 
-The result is a game that opens an output successfully and plays into it while you hear
-nothing, because your speakers are on a different card.
+<Steps>
 
-The game prefers the sound server over `default` when the server is already running,
-which is what makes this work without configuration. What follows is for the machines
-where you want to choose yourself.
+1. Find the sound server of your system:
 
-## Choose the output yourself
+   ```sh
+   pactl info
+   ```
 
-Press Escape in a session, open **Sound**, and pick the card under **Device**. The
-game switches to it at once and remembers it. **System default** goes back to the
-game's own choice.
+   If the line `Server Name` contains `PipeWire`, your system uses PipeWire. If the line is `Server Name: pulseaudio`, your system uses PulseAudio.
 
-The menu offers one entry per sound card. ALSA lists each card again under every
-channel layout and plugin, and the sound server is what **System default** already
-plays through, so those are left out.
+2. Start the command for your system and its sound server:
 
-The choice is kept as `device` under `[audio]` in your
-[settings file](/reference/settings/), so it can be written there by hand too:
+   | System | PipeWire | PulseAudio |
+   |---|---|---|
+   | On Debian 13 | `sudo apt install pipewire-alsa` | `sudo apt install libasound2-plugins` |
+   | On Fedora 43 | `sudo dnf install pipewire-alsa` | `sudo dnf install alsa-plugins-pulseaudio` |
+   | On Arch Linux | `sudo pacman -S pipewire-alsa` | `sudo pacman -S pulseaudio-alsa` |
 
-```toml
-[audio]
-device = "default:CARD=iD14"
-```
+3. Start Ironlark again.
 
-<Aside type="caution" title="A chosen output is not followed">
-A device you choose is the one the game keeps. Unplug it and the game does not move to
-another; the sound server does that for you only while the game plays through
-**System default**.
-</Aside>
+   The log shows `opened` with the name of a device.
 
-## See what you could have named
-
-Name something that does not exist, and the refusal carries the whole list:
-
-```bash
-grep 'no output of this' logs/game.log
-```
-
-The names are the ones ALSA publishes, so `aplay -L` shows the same set.
-
-## Turn game sound off
-
-In your [settings file](/reference/settings/):
-
-```toml
-[audio]
-enabled = false
-```
-
-Nothing is opened at all, which is also the answer when a driver writes complaints to
-the terminal that no log level of ours can filter.
-
-## Trace the whole path
-
-Every audio record carries a `stage`, and the stages are the path a sound takes:
-`settings`, `output`, `bus`, `decode`, `gate`, `start`, `advance`, `end`,
-`summary`. To follow one sound:
-
-```bash
-grep 'ironlark::audio' logs/game.log
-```
-
-`advance` is per-frame and off unless asked for. It reports the playback position of
-every sound in flight, which is how a mixer that has stopped moving is told apart from
-one that is playing where you cannot hear it:
-
-```bash
-RUST_LOG="ironlark::audio=trace" ./ironlark-game
-```
-
-The console stays quiet at its usual level; the extra detail goes to the file.
+</Steps>

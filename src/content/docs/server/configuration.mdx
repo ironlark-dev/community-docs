@@ -1,174 +1,173 @@
 ---
-title: "Configuration"
-description: "One file, config/server.toml, decides what an instance runs: the session's mods, gamemode and map, the content root, grants, limits, and per-mod settings."
-kind: how-to
+title: "server.toml keys"
+description: "Read each table and key of the file config/server.toml, with its default value and the effect of an incorrect value."
+kind: reference
 area: server
 sidebar:
-  order: 2
+  order: 4
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+The file `server.toml` selects the mods of a session, its gamemode and its map, and sets how the engine operates them. The gamemode is the one mod that the session selects as its gamemode (refer to [What a gamemode does](/modding/gamemodes/)). `ironlark-game` reads the file each time that it starts.
 
-An instance is configured by one file, `config/server.toml`, beside the install.
-Sections inside it, never a file per topic. If you have never written one, that is
-fine — a missing file is ordinary, and every key below has a default.
+This file is for a person who starts `ironlark-game` without the launcher. When the launcher starts `ironlark-game` with the mods that a player selected, it writes a different file with only the key `mods` of `[session]`. It gives that file with `--config` (refer to [Manage mods in the launcher](/start/mods/)).
 
-<Aside type="danger" title="Secrets do not go in this file">
-Credentials arrive through the environment. A process's command line is readable by
-anyone on the machine, and a configuration file is the thing you commit and share.
-The launcher handles this for you; the game never sees your password.
-</Aside>
+## Where the engine finds the file
 
-## The whole file
+| Start of `ironlark-game` | The file that the engine reads |
+|---|---|
+| with the option `--config <path>` | the file at `<path>` |
+| without `--config` | `config/server.toml` in the install folder |
 
-Every section this file can carry, each with a value you might actually write:
+The install folder is the folder of `ironlark-game` if that folder contains a folder `assets`. If not, the install folder is the folder from which you start `ironlark-game`. The log line `install:` gives the install folder.
+
+- The engine reads the file one time, when `ironlark-game` starts, before it opens a window.
+- If no file is at the path, or the path is a folder, the engine uses the default value of each key. It writes no message about the file.
+- Each machine reads its file: the host (the machine started with `--become-host`) and each machine that connects to the host. The column "Machine" in the tables that follow tells which machines use a key.
+
+## Options that replace a key
+
+An option of the command line replaces the key. A key replaces the default value.
+
+| Option | Replaces |
+|---|---|
+| `--config <path>` | the path of the file |
+| `--content <folder>` | `[content] root` |
+| `--map <id>` | `[session] map` |
+| `--gamemode <id>` | `[session] gamemode` |
+
+For all the options, refer to [ironlark-game command line](/reference/command-line/).
+
+## The tables of the file
+
+Each key is optional, but the three keys of a row of `[grants]` are necessary. A mod ID has the form `<author>:<mod>`, for example `mirren:doors` (refer to [Mod ID and names](/modding/mod/identity/)).
+
+### `[session]`
+
+The mods, the gamemode and the map of the session. The `baseline` mods are two mods in `assets/workshop` of the install folder: a map, and a mod with `roles = ["gamemode"]`. The engine enables them in each session when they are installed. To select the mods, refer to [Set mods in server.toml](/server/enabled-mods/).
+
+| Key | Type | Default | Machine | Effect |
+|---|---|---|---|---|
+| `mods` | list of mod IDs | each installed mod | host | The session enables the mods of the list, the `baseline` mods, and the dependencies of these mods. `mods = []` enables only the `baseline` mods and their dependencies. |
+| `gamemode` | mod ID | the one enabled mod with `roles = ["gamemode"]` in its `mod.toml` | host | The gamemode of the session. It must be an enabled mod with `gamemode` in its `roles`. The session does not enable the other mods with `gamemode` in their `roles`. If you do not write the key and no enabled mod has `gamemode` in its `roles`, the session has no gamemode. If you do not write the key and two or more enabled mods have it, the session does not start. |
+| `map` | mod ID | the map of the `baseline` mods | host | The installed mod with a `map.toml` that the host loads. A machine that connects loads the map of the host. |
+
+### `[content]`
+
+| Key | Type | Default | Machine | Effect |
+|---|---|---|---|---|
+| `root` | full path of a folder | the folder `assets` in the install folder | each machine | The content folder. It contains the folder `workshop`, with one folder `workshop/<author>/<mod>/` for each installed mod. |
+
+### `[grants]`
+
+The table contains rows `[[grants.rule]]`. Each row lets one mod change or remove the entities of other mods. The host reads the rows when a session starts. To write a row, refer to [Give mods more rights](/server/grants/).
+
+| Key of a row | Type | Default | Machine | Effect |
+|---|---|---|---|---|
+| `to` | mod ID | necessary | host | The mod that gets the permission. If the session does not enable that mod, the engine ignores the row. The engine examines `verbs` and `over` of each row first, also of a row that it ignores. |
+| `verbs` | list with `write`, `remove` or the two | necessary | host | `write`: the mod can change these entities with `set-component`, `show-model`, `play-animation`, `enter-state`, `enter-state-of-each` and `set-facing` (refer to [Who can change entities](/modding/world/ownership/)). `remove`: the mod can remove these entities with `despawn`. |
+| `over` | text | necessary | host | The entities of the row. `owner:*`: the entities that each mod made. `owner:<author>:<mod>`: the entities that one mod made. A row does not apply to a body (an entity that the engine moves on the ground, or that a player controls) or to a part of a body. |
+
+With no row, the file gives no permission.
+
+### `[limits]`
+
+A mod has two halves. The server half operates on the host. The client half operates on each machine. The limit applies two times to each half: to its linear memory and to its GC heap. If a half tries to use more memory, the engine stops that half and does not start it again in that session.
+
+| Key | Type | Default | Machine | Effect |
+|---|---|---|---|---|
+| `memory_mb` | number from 2 to 4294967295 (`u32`) | `128` | each machine | The memory limit of each half of each mod, in MiB. |
+
+The log gives the limit when a session starts:
+
+```text
+limits: 128 MiB per mod store, applied to its linear memory and its GC heap each
+```
+
+### `[mods."<author>:<mod>"]`
+
+The values for one mod. The name of the table is `mods.` and the mod ID in quotation marks. Write one table for each mod. A table for a mod that the session does not enable has no effect.
+
+| Key | Type | Default | Machine | Effect |
+|---|---|---|---|---|
+| `disabled-hooks` | list of input hook IDs | `[]` | each machine that has the key in its file | The engine does not start these input hooks of the mod. |
+| `disabled-reach` | list with the one value `bodies-spawned-by-others` | `[]` | host | The mod can change only the bodies that it made. |
+
+For the effect of each key, refer to [Disable parts of a mod](/server/mod-settings/).
+
+## The messages for an incorrect file
+
+The engine writes each message to the log file `logs/<role>.log` in the folder from which you start `ironlark-game`. The name `<role>` is `host` with `--become-host`, `client` with `--connect-to`, and `game` with no one of these options. On Linux, the command window also shows the message. On Windows, it shows no message (refer to [Problems with a mod](/modding/troubleshooting/)).
+
+This is the full message for an unknown key:
+
+```text
+invalid /home/mirren/ironlark/config/server.toml: TOML parse error at line 2, column 1
+  |
+2 | mpa = "mirren:field"
+  | ^^^
+unknown field `mpa`, expected one of `mods`, `gamemode`, `map`
+```
+
+The column "Result" uses three results:
+
+- `ironlark-game` does not start: the engine closes with the exit code 1 before it opens a window.
+- The session does not start: the host ends the session, and the engine closes with an exit code that is not 0.
+- The session starts: the engine continues.
+
+In a message, `<reason>` is a text of the system of the machine. It is different on each system.
+
+| Cause | The last line of the message, or the message | Result |
+|---|---|---|
+| The engine cannot read the file (no permission, or text that is not UTF-8) | `cannot read <path>: <reason>` | `ironlark-game` does not start |
+| The TOML text is not correct (`[session` with no `]`) | ``expected `.`, `]` `` | `ironlark-game` does not start |
+| An unknown table (`[sesion]`) | ``unknown field `sesion`, expected one of `session`, `content`, `grants`, `limits`, `mods`, `audio` `` | `ironlark-game` does not start |
+| An unknown key (`disabled_hooks` for `disabled-hooks`) | ``unknown field `disabled_hooks`, expected `disabled-hooks` or `disabled-reach` `` | `ironlark-game` does not start |
+| A value of an incorrect type (`memory_mb = "256"`) | `invalid type: string "256", expected u32` | `ironlark-game` does not start |
+| A value that the key does not accept (`verbs = ["read"]`) | ``unknown variant `read`, expected `write` or `remove` `` | `ironlark-game` does not start |
+| A row of `[grants]` with no `to`, `verbs` or `over` | ``missing field `<key>` `` | `ironlark-game` does not start |
+| `memory_mb` below 2 | `[limits] memory_mb = <n> refuses every mod: the smallest shipped component declares a 17-page (1.0625 MiB) memory minimum, so the ceiling must be at least 2` | `ironlark-game` does not start |
+| A table `[audio]` | `<path>: [audio] is each player's own setting now; set it in the game's menu, or move the section to <path of the settings file>` | `ironlark-game` does not start |
+| The engine cannot enable a mod of `mods` or one of its dependencies | `this session's mods cannot be resolved:`, then the causes | The session does not start |
+| `gamemode` names a mod that is not one of the enabled mods with `gamemode` in their `roles`, and one or more enabled mods have it | `gamemode '<id>' is not installed; available: <ids>` | The session does not start |
+| `gamemode` names a mod, and no enabled mod has `gamemode` in its `roles` | `gamemode '<id>' was selected, but no installed mod fills the gamemode role` | The session does not start |
+| No `gamemode`, and two or more enabled mods have `gamemode` in their `roles` | `several installed mods fill the gamemode role and none was selected; name one of these in [session] gamemode: <ids>` | The session does not start |
+| A row of `[grants]` with `verbs = []` | `[grants] row <n> grants '<id>' nothing; give it verbs or delete the row` | The session does not start |
+| `over` with a different form | `[grants] row <n>, over: '<text>' is not a scope; write 'owner:*' for every mod's entities, or 'owner:<author:mod>' for one mod's` | The session does not start |
+| `map` names a mod that is not installed on the host | `Map: '<id>' not in registry; available: ["<id>", ...]` | The session ends, and the engine does not close |
+| `root` names a folder with no folder `workshop` | `workshop: cannot read <root>/workshop: <reason>` | The engine finds no installed mods. The map is not installed, and the session ends. |
+| `to` names a mod that the session does not enable | `[grants] row <n> names '<id>', which this session does not run; the row is ignored` | The session starts without the row |
+| `disabled-hooks` names a hook that the mod does not declare | `session: [mods."<id>"] disables the hook '<name>', which neither half of that mod declares` | The session starts |
+| `--config` names a file that is not there, or a folder | no message | The engine uses the default values |
+
+The values that a player sets for sound and screen are in the configuration file of the player (refer to [settings.toml keys](/reference/settings/)).
+
+## A full example file
+
+The engine accepts this file. The folder `/srv/ironlark/content/workshop/` must contain four mods of the author `mirren`:
+
+- `mirren:field`, with a `map.toml`
+- `mirren:arena`, with `roles = ["gamemode"]`
+- `mirren:doors`, with the input hook `open`
+- `mirren:sweeper`
 
 ```toml
 [session]
-mods = ["ironlark:echo", "acme:janitor"]
-gamemode = "ironlark:freeroam"
-map = "ironlark:badgrass"
+mods = ["mirren:doors", "mirren:sweeper", "mirren:arena"]
+gamemode = "mirren:arena"
+map = "mirren:field"
 
 [content]
 root = "/srv/ironlark/content"
 
 [[grants.rule]]
-to = "acme:janitor"
-verbs = ["read", "remove"]
-over = "owner:*"
+to = "mirren:sweeper"
+verbs = ["remove"]
+over = "owner:mirren:doors"
 
 [limits]
 memory_mb = 256
 
-[mods."ironlark:echo"]
-disabled-hooks = ["echo"]
+[mods."mirren:doors"]
+disabled-hooks = ["open"]
+disabled-reach = ["bodies-spawned-by-others"]
 ```
-
-Every key is optional. A missing file is ordinary — somebody who installed the game
-and pressed Host has never written one. A file that exists and does **not** parse is
-an error and stops the process: you wrote it and meant it, and running a different
-configuration than you asked for is worse than refusing to start.
-
-<Aside type="caution" title="A wrong key refuses the start">
-The file is checked key by key, and a key the game does not know stops the process
-just like a syntax error would. Silently skipping it is how a typo becomes a setting
-that never applied, with nothing anywhere saying so. So `mpa` instead of `map`, or
-`disabled_hooks` instead of `disabled-hooks`, is a refusal that names the key — not
-a session quietly running without your setting.
-</Aside>
-
-Mods are named by their full two-segment id, `author:mod` — `ironlark:freeroam`,
-`acme:janitor`. See [Mod identity](/modding/mod/identity/).
-
-## `[session]`
-
-What this instance runs: the content it enables, and the selections it makes from
-that content.
-
-| Key | Type | Meaning |
-|---|---|---|
-| `mods` | list of ids | Mods to enable. Typically the roots you want; each mod's own requirements pull the rest in. [Enabled mods](/server/enabled-mods/) is the full story. |
-| `gamemode` | id | Which mod holds the gamemode role — the session's baseline rule layer. |
-| `map` | id | Map to load. Absent means `ironlark:badgrass`, which ships with the game. |
-
-`mods` has three states, and they are three different intentions:
-
-| Written | Means |
-|---|---|
-| key absent | nobody has curated this install; everything installed runs |
-| `mods = []` | curated down to the baseline alone |
-| `mods = [...]` | the baseline plus exactly these and what they need |
-
-The list's order is only the tiebreak between mods neither of which needs the other —
-load order is derived from what mods declare they need, and
-[Enabled mods](/server/enabled-mods/) explains both.
-
-`gamemode` unset resolves to the only installed candidate. With none installed, the
-session runs bare on the host's own spawn. With several and no choice made, the
-session **refuses to start** and names them — the host will not guess which rules you
-meant.
-
-## `[content]`
-
-| Key | Type | Meaning |
-|---|---|---|
-| `root` | path | Directory holding `workshop/`. Absent means the install's own `assets/`. |
-
-Content is deployed unlike anything else here: the same mods back many instances,
-the directory can be read-only, and one copy can sit behind several instances at
-once. That is why it is its own section and its own path.
-
-## `[grants]`
-
-Authority over entities a mod did not create, one `[[grants.rule]]` row per grant.
-Absent means nothing is granted, which is what a machine that has never stated a
-policy has decided. If you run no cleanup or moderation mod, you never write this
-section — [Grants](/server/grants/) covers the rows, the scope grammar and the log
-lines that confirm what was resolved.
-
-## `[limits]`
-
-| Key | Type | Meaning |
-|---|---|---|
-| `memory_mb` | integer | Memory ceiling per mod, in MiB. Absent means 128. |
-
-The ceiling applies to each mod's linear memory and its garbage-collected heap
-separately, so a mod that ships an interpreter pays for both. A mod that grows past
-it is stopped by name and taken out of the session rather than restarted, because a
-fresh copy would hit the same ceiling.
-
-This is the one resource limit that is yours to set, because it is the one where you
-know something the host cannot: whether this instance is a small container or a
-machine expected to carry a heavy scripting pack. A value below 2 refuses to start —
-no shipped mod can instantiate under it.
-
-Like `[grants]`, this section is read only by the host; nothing here is ever handed
-to a mod.
-
-## Sound and other player settings
-
-Sound, mouse and screen settings belong to whoever sits at a machine, not to the
-deployment, so they are not in this file: each player sets them in the game's
-Escape menu, which keeps them in [their own settings file](/reference/settings/).
-A `server.toml` that still carries an `[audio]` section refuses to start and says
-where the section went.
-
-## `[mods."author:mod"]`
-
-Settings of one named mod, keyed by its full id — today, which of its own hooks this
-deployment runs it without:
-
-```toml
-[mods."ironlark:echo"]
-disabled-hooks = ["echo"]
-```
-
-A sibling of `[session]` rather than a key inside it: enabling a mod is the
-session's shape, while these are settings of one named mod. The whole switch is
-[Per-mod settings](/server/mod-settings/).
-
-## Overriding for one run
-
-Precedence is defaults, then the file, then the command line:
-
-| Flag | Overrides |
-|---|---|
-| `--config <path>` | which file is read at all |
-| `--content <dir>` | `[content] root` |
-| `--map <id>` | `[session] map` |
-| `--gamemode <id>` | `[session] gamemode` |
-
-A scripted or one-off run can override a deployment without editing it. Every flag
-is on [Command line](/reference/command-line/).
-
-## Your configuration outlives this setup
-
-Hosting today means running the game as the host, and the session ends when you
-leave. A dedicated server — a host with no player attached — is planned and not
-built; see [the roadmap](/roadmap/).
-
-What you write now is not throwaway, and this is checkable rather than promised:
-`--config` names the file, so it does not have to sit beside the install, and
-`[content] root` names the content directory separately, so one read-only copy of
-`workshop/` can serve several instances. A dedicated server changes **which process
-reads this file**, not the file.

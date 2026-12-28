@@ -1,256 +1,185 @@
 ---
-title: "Entities, bodies and control"
-description: "Everything in the world is an entity. A body is not a type — it is an entity a player happens to be driving, and creation and control are separate steps."
+title: "Add and remove entities"
+description: "The server half of a mod adds, finds and removes entities, and the gamemode gives a player the control of an entity."
 kind: explanation
 area: modding
 sidebar:
-  label: "Entities and control"
-  order: 1
+  order: 2
 ---
 
-An entity is a live thing in the world: a prop, a vehicle, a player's body. This page is
-how a server half creates one, addresses it again later, and puts a player into one.
-Whether a given call is *allowed* is a separate question with its own page:
-[who may act on an entity](/modding/world/ownership/).
+An entity is an item in the world of a session, for example a block, a container or the body of a player.
 
-## A body is a role, not a type
+Words of this page:
 
-There is no "player object". A player's body is an ordinary entity that a controller has
-been bound to, so every entity verb takes an entity and works the same on a crate, a
-balloon and a person.
+- The host is the machine that operates the world of the session. The server half of a mod is the part of the mod that operates on the host. Only the server half can use the functions of this page.
+- An archetype is a type of entity that a mod declares in its `mod.toml` file (refer to [Declare an entity type](/modding/world/archetypes/)).
+- When a player controls an entity, the input of the player goes to it. The machine of the player shows the world from that entity. The keys of the player move it, but not an instance of an archetype with no `ground` (refer to [Make an entity walk](/modding/world/walking-bodies/)). A release stops the control.
+- A body is an entity that the engine moves on the ground, or that a player controls (refer to [entity](/reference/entity/)).
 
-Creation and control are **separate steps**, deliberately:
+## The entity in the code of a mod
 
-```rust
-use ironlark::server::prelude::*;
+- In the contract between the engine and a mod, [`host.wit`](/host.wit), an entity is a number. In Rust, it is an `Entity`, which the code can keep between hooks.
+- The number is the same on each machine of the session. The session does not give it to a different entity.
+- The number gives no permission. A function that reads an entity examines only that the entity is in the world. A function that changes an entity also examines which mod can change it (refer to [Who can change entities](/modding/world/ownership/)).
+- After the entity goes out of the world, each function with its number gives the error `Gone`.
 
-// `Entity`, `SpawnPoint`, `Player` and the `map` module all arrive with the
-// prelude. `character` is the host's own body archetype: no manifest declares
-// it, so there is no minted item and the name travels as a string.
-async fn place(player: Player) {
-    let points = map::spawn_points().await;
-    let Some(at) = points.first().copied() else {
-        log::error!("the map answered no points");
-        return;
-    };
-    let body = match Entity::spawn("character", at).await {
-        Ok(body) => body,
-        Err(e) => {
-            log::error!("no body for the arrival: {e}");
-            return;
-        }
-    };
-    if let Err(e) = body.control(player.session()).await {
-        log::error!("the body is nobody's: {e}");
-    }
-}
-```
+## How the server half adds an entity
 
-`character` carries no colon because it is the engine's name, not any mod's — the
-movement controller, collider and camera rig the host owns. Everything a mod ships is
-keyed under its two-segment id, so another mod's archetype is spelled in full:
-`ironlark:balloons/archetype/balloon`.
+`Entity::spawn(archetype, at).await` adds an entity to the world and gives its `Entity` (refer to [`spawn`](/reference/entity/#spawn)).
 
-Because the steps are separate, "spawned but nobody driving it" and "a player with no
-body" are both ordinary states. A spectator is a participant controlling nothing — no
-special engine state, and equally no special engine support (see
-[the boundary](/boundary/)).
+- `archetype` is an item that the macro `ironlark::declares!` makes from `mod.toml`, or an `ArchetypeId`.
+- `at` is a `SpawnPoint`, with a position and a turn. `map::spawn_points().await` gives the spawn points of the map (refer to [`spawn-points`](/reference/map-api/#spawn-points)).
+- `.id(id)` before `.await` gives the entity an `id`.
 
-`Entity::control` and `Entity::release` are verbs on the entity, and `control` takes the
-participant as a `SessionId`. **Both are the gamemode's alone**: binding a player to a
-body hands over their camera and input, so only the mod holding the session's gamemode
-role may call them, and no configuration can delegate that. A gamemode that owns
-placement also turns the host's default spawn off first — see
-[gamemodes and roles](/modding/mod/declarations/).
+The engine puts the entity at the position of `at`. An entity of an archetype with no `ground` does not move after the spawn.
 
-`release` ends control without destroying the entity. `despawn` destroys it and consumes
-the handle — and only the mod that spawned it may call that
-([why](/modding/world/ownership/)).
+Each mod can add an instance of each archetype. The hooks of the instance go to the mod that declares the archetype.
 
-## Spawning: an item or a string
+### How the server half removes an entity
 
-`Entity::spawn` takes the archetype two ways.
+`entity.despawn().await` removes the entity (refer to [`despawn`](/reference/entity/#despawn)). The mod that added the entity can remove it. The gamemode and a mod with a `remove` row in `[grants]` of the server configuration can also remove it, but not a body. If a player controls the entity, the engine releases it first.
 
-**Your own archetype, as the item your manifest mints.** The declaration is a row in
-`mod.toml`, and `ironlark::declares!` turns its `id` into a typed item, so a misspelling
-is a compile error rather than a refusal in a session:
+## How the server half finds an entity again
+
+The code keeps the `Entity` in a value between hooks (refer to [Example of a body for each player](/modding/gamemodes/#example-of-a-body-for-each-player)). Or it gives the entity an `id`, and finds it by that text in a subsequent hook.
+
+- `.id(id)` at the spawn, or `entity.set_id(id).await` after it, gives the `id` (refer to [`set-id`](/reference/entity/#set-id)). Only the owner can give it. The owner is the mod that added the entity. If no mod added it, the owner is the mod that declares its archetype.
+- The full `id` is the name of the owner mod, then `/entity/`, then the `id`. Thus the `id` `block/7` of the mod `mirren:blocks` has the full `id` `mirren:blocks/entity/block/7`. Two entities cannot have the same full `id`.
+- `world::entity_by_id(full_id)` gives the entity with this full `id`, or `None` (refer to [`by-id`](/reference/entity/#by-id)).
+- `world::find_entities(full_id)` gives that entity, and each entity with a full `id` that starts with this text and then `/` or `:` (refer to [`find`](/reference/entity/#find)).
+
+These two functions have no `.await`, because the host finds the text in an index and does not wait for the world. They find the entities of each mod. When an entity goes out of the world, its `id` goes out of the index.
+
+## How the control of an entity starts
+
+A player controls one entity at a time, and an entity has one player at a time. A player gets the control from one of these:
+
+- The automatic spawn of the host. While it is on, the host gives a default body to each new player. It is on at the start of each session (refer to [spawn](/reference/spawn/)).
+- The gamemode, with `player.control(entity).await`. `player` is the `Player` that a hook gives. The entity must be a body, or an instance of an archetype with a `shape` (refer to [`control`](/reference/entity/#control)). For an entity that is not a body, the gamemode must also have the permission to change it (refer to [Who can change entities](/modding/world/ownership/)).
+
+The gamemode is the one mod of a session that selects which body each player controls (refer to [What a gamemode does](/modding/gamemodes/)). Only the gamemode can use `player.control`, `player.release` and the functions that turn the automatic spawn off and on. Each other mod gets the error `Refused`. In a session with no gamemode, each mod gets `Refused`, and the automatic spawn stays on. `player.control` also gives an error for a part of a body and for a player that is not in the session. It also gives an error for a `session-id` that the session did not give (refer to [`control`](/reference/entity/#control)).
+
+## How the control of an entity stops
+
+| Cause | Result for the entity |
+|---|---|
+| The gamemode uses `player.release().await` (refer to [`release`](/reference/entity/#release)) | It stays in the world with all its components. No player controls it. |
+| The gamemode gives the player a different entity | It stays in the world. No player controls it. |
+| The gamemode gives the entity to a different player | The different player controls it. |
+| A mod removes the entity with `despawn` | The engine releases it, then removes it. |
+| The player goes out of the session | The engine releases it. The engine removes a default body. An entity that a mod added stays in the world. |
+
+When the control of an instance with no `ground` stops, the instance is not a body after that. It keeps the components of its archetype.
+
+## How the server half knows of a change of control
+
+- Each server half that names `on_control_changed` in its `ironlark::server::hooks!` line gets each change of control after it occurs. The hook gives the player, the entity before the change and the entity after it (refer to [`on-control-changed`](/reference/server-api/#on-control-changed)).
+- No hook comes when the gamemode gives a player the entity that the player controls at that time.
+- The hook for a player comes after `on_join` for that player. A change of control before the engine records the player for `on_join` gives no hook.
+- `player.body().await` gives the entity that the player controls at this time, or `None` (refer to [`body-of`](/reference/session/#body-of)).
+
+## Full example of an entity that no player controls
+
+The mod `mirren:blocks` adds one block for each player who comes into the session. No player controls a block. When the player goes out, the mod finds the block by its full `id` and removes it. The mod keeps no value between hooks.
+
+The folder of the mod is `mirren/blocks`, with the author name `mirren` and the mod name `blocks` (refer to [Make your first mod](/modding/first-mod/)).
+
+The manifest `mod.toml`. The archetype `block` has a `shape` and no model, thus the engine makes the shape `box`, 0.5 m on each side:
 
 ```toml
+[mod]
+version = "0.1.0"
+
 [[declares.archetype]]
-id = "button"
-scene = "button.glb"
-interact = true
+id = "block"
+shape.kind = "box"
+shape.size = [0.5, 0.5, 0.5]
 ```
 
+The Rust packages of the mod, in `Cargo.toml`:
+
+```toml
+[workspace]
+resolver = "3"
+members = ["server"]
+```
+
+The package of the server half, in `server/Cargo.toml`:
+
+```toml
+[package]
+name = "blocks-server"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ironlark = "0.3"
+log = "0.4"
+```
+
+The code of the server half, in `server/src/lib.rs`. `ironlark::server::hooks!` gives the names of the hooks to the engine. The engine starts `on_join` when a player comes into the session, and `on_leave` when a player goes out. `{player}` writes `player#<n>`, and `{block}` writes `entity <n>`.
+
 ```rust
+//! The server half of `mirren:blocks`.
+
+// This import gives `Context`, `Player`, `LeaveReason`, `Entity`, `SpawnPoint`, `Vec3`, `map` and `world`.
 use ironlark::server::prelude::*;
 
-// `ironlark::declares!("../mod.toml")` reads the row above and mints
-// `archetype::Button` from its id.
+// `declares!` reads `mod.toml` and makes `protocol::archetype::Block` from the archetype `block`.
 mod protocol {
     ironlark::declares!("../mod.toml");
 }
 
-ironlark::state! {
-    // The handle outlives init only if a clone is kept somewhere.
-    static BUTTON: Option<Entity> = None;
-}
+ironlark::server::hooks!(on_join, on_leave);
 
-async fn stand_the_button() {
+async fn on_join(_ctx: Context, player: Player) {
+    let points = map::spawn_points().await;
+    let Some(first) = points.first() else {
+        log::error!("the engine gave no spawn point");
+        return;
+    };
+    // Each player has a different session number, thus each block has a different place.
+    let number = u64::from(player.session_id) as f32;
+    // The block is 2 m plus the session number in metres from the first spawn point, on the x axis.
     let at = SpawnPoint {
-        position: Vec3::new(2.0, 0.36, 3.0),
+        position: Vec3::new(
+            first.position.x + 2.0 + number,
+            first.position.y,
+            first.position.z,
+        ),
         yaw: 0.0,
     };
-    let handle = match Entity::spawn(protocol::archetype::Button, at).await {
-        Ok(handle) => handle,
+    // The `id` is "block/7" for the player with the session number 7.
+    let id = format!("block/{}", player.session_id);
+    match Entity::spawn(protocol::archetype::Block, at).id(&id).await {
+        Ok(block) => log::info!("{block} is the block of {player}"),
+        Err(e) => log::error!("no block for {player}: {e}"),
+    }
+    // The full `id` of each block of this mod starts with this text.
+    match world::find_entities("mirren:blocks/entity/block") {
+        Ok(blocks) => log::info!("the world has {} blocks", blocks.len()),
+        Err(e) => log::error!("the blocks cannot be found: {e}"),
+    }
+}
+
+async fn on_leave(_ctx: Context, player: Player, _reason: LeaveReason) {
+    // The full `id` is the mod, then `/entity/`, then the `id` of the spawn.
+    let full_id = format!("mirren:blocks/entity/block/{}", player.session_id);
+    let block = match world::entity_by_id(&full_id) {
+        Ok(Some(block)) => block,
+        Ok(None) => return,
         Err(e) => {
-            log::error!("buttons: spawn failed: {e}");
+            log::error!("the block of {player} cannot be found: {e}");
             return;
         }
     };
-    // An id, so a press can say which instance it was and a later tick can
-    // come back to it.
-    if let Err(e) = handle.set_id("button").await {
-        log::error!("buttons: set-id failed: {e}");
-        return;
-    }
-    BUTTON.set(Some(handle));
-}
-```
-
-**Any name, as the string it is.** Another mod's archetype is spelled in full —
-`ironlark:balloons/archetype/balloon` — because your manifest does not list what another
-mod ships, so there is no item to mint. The host's own `character` is a string for the
-same reason. Spawning another mod's archetype gives you its **content, not its
-behaviour**: presses and touches on the instance still go to the mod that declared it
-([details](/modding/world/ownership/)).
-
-`SpawnPoint` is a world-space position in metres and a yaw about the up axis in radians,
-and the host applies exactly those two — no ground snap, no collision resolve. A mod
-placing things on terrain it did not author probes the ground first with a
-[raycast](/modding/world/spatial/). `map::spawn_points()` answers the loaded map's
-suggested points in the same type, so a point read from the map feeds straight into a
-spawn.
-
-## Handles are ephemeral; ids are not
-
-`spawn` hands back a **handle** — an opaque capability the host issued. You cannot
-fabricate one. Cloning yields a co-owner, so a clone kept in a `State` cell stays valid;
-when the last copy drops, only your way of addressing the instance goes — the instance
-stays in the world.
-
-Two handles are different: the `Player` a hook hands you, and the entity inside a
-[`Target`](/modding/world/interaction/), are **lent for that event** and reclaimed when
-the handler returns. A stored copy refuses afterwards with a stale-id error rather than
-resolving to whoever came next. Keep the ids, not the handle.
-
-To reach an entity again later, give it an id:
-
-```rust
-use ironlark::server::prelude::*;
-
-async fn address(door: &Entity) {
-    if let Err(e) = door.set_id("door/north").await {
-        log::error!("the door is unreachable by id: {e}");
-    }
-    // Both lookups are synchronous: they answer from an index without
-    // waiting on the simulation, so there is no .await.
-    let north = Entity::by_id("door/north");
-    let family = find("door");
-    if let (Ok(Some(_)), Ok(doors)) = (north, family) {
-        log::info!("{} doors answer to this mod", doors.len());
+    if let Err(e) = block.despawn().await {
+        log::error!("the block of {player} stays: {e}");
     }
 }
 ```
 
-`set_id`, `by_id` and `find` are the whole id surface:
-
-- **`set_id` names within your own namespace, and it is additive.** Your id never
-  displaces another mod's id for the same entity, so an entity can answer to you and to
-  the mod whose archetype it is at the same time. Setting your id again moves it to the
-  new entity; one id addresses one live entity.
-- **`by_id` matches exactly one id** and answers an `Option` — `None` means nothing of
-  yours holds that id, which includes an instance nobody named.
-- **`find` matches a family, not a wildcard.** `find("door")` returns the entity whose
-  id is exactly `door` plus everything under it across both separators —
-  `door/north`, `door:7` — and not `door-2`. An empty pattern is every id you minted.
-  The answer is capped at 1024 entities; past that the host truncates with a warning in
-  its own log and the list looks complete.
-
-An id also routes nothing. A press or a touch reaches the mod that **declared** the
-archetype either way; the id only makes the event say which instance it was about.
-An id is names joined by `/` or `:`, each spelled as a declared name is: lowercase
-ASCII letters and digits, with single `-` between words. `set_id` refuses any other
-spelling, so every id can also be written where names are declared.
-
-A handle is not permission either. Whether a call through it is allowed is decided from
-the entity itself, at every use — which is why handles never cross mods, and mods that
-cooperate raise [signals](/modding/messaging/signals/) instead.
-
-## Who is driving it
-
-Ironlark keeps **who you are** apart from **what you are driving**, and a `Player` — the
-participant handle every player-shaped hook hands you — exposes three ids that answer
-different questions:
-
-| Id | What it names | Keep it? |
-|---|---|---|
-| `player.session()` — `SessionId` | This participation. Minted per arrival, never reused in the session, present for every participant including bots. | For the session: it is the address `body_of` and `signal_to` take. Never a save key. |
-| `player.user()` — `Option<UserId>` | The platform account. Absent when no account stands behind the participant. | To recognise an account. Stamped and free to read. |
-| `player.profile().await` — `Option<ProfileId>` | The server-local persona — the save key. | Yes — but personas are not built, so today every read answers `None`. |
-
-The platform states who a joining player is; the joining game never does. Names are a
-separate, unauthenticated fact: `session::name_of(session_id)` answers a display name
-for showing to a human. Names are for showing, ids are for deciding.
-
-**One body at a time is the body's rule, not the participant's.** The contract says it
-on `control` itself: an already-possessed body is released first, so no two participants
-ever share one body. Nothing checks the other direction — binding a participant who
-already controls something else leaves them marked on both, and `body_of` then answers
-wrongly or not at all. A gamemode that re-bodies somebody calls `release` on the old
-body first.
-
-To reach the body a participant is driving: `player.body().await` from inside a handler
-that was handed the `Player`, or `body_of(session_id).await` from anywhere with a kept
-id. Both answer an owned handle that keeps addressing the body afterwards — but the
-**standing** to act through it ends with the event that conferred it. That rule, with
-everything it admits, is [the ownership page](/modding/world/ownership/).
-
-Death is a choice, not a rule: because the layers are separate, a gamemode decides what
-ends — the entity (respawn), the control link (ejected from a vehicle), or the
-connection (the player left, and clearing up after them is the gamemode's job).
-
-## Parts
-
-An archetype spawned from a glTF scene is a small hierarchy, and a component write
-usually belongs to one piece of it. `part` resolves a named descendant by its authored
-node path and answers a handle you use like any other:
-
-```rust
-use ironlark::server::prelude::*;
-
-async fn recolor_cap(button: &Entity) {
-    // The path is the node names the artist authored; unnamed wrapper nodes
-    // are transparent, so a re-export does not break it.
-    let cap = match button.part("cap").await {
-        Ok(cap) => cap,
-        Err(e) => {
-            // A scene loads asynchronously: absent for the first frames,
-            // so log and let the next tick or the next press retry.
-            log::warn!("part failed: {e}");
-            return;
-        }
-    };
-    if let Err(e) = cap.set_base_color(Rgba { r: 0.1, g: 0.9, b: 0.2, a: 1.0 }).await {
-        log::error!("recolor failed: {e}");
-    }
-}
-```
-
-**`part` fails until the scene has loaded**, so a call in `init` right after the spawn
-finds nothing — retry from a later tick. And **this surface is subject to change**:
-reading a model's node tree is planned to move onto a surface of its own, so code
-written against `part` should expect a rewrite when that lands.
-
-The exact signatures live on the [entity reference](/reference/entity/); the writes a
-handle permits are on [components](/modding/world/components/).
+The command `ironlark-cli mod build` in the folder `mirren/blocks` makes the file `blocks_server.wasm` in the same folder as `mod.toml` (refer to [Make your first mod](/modding/first-mod/)).

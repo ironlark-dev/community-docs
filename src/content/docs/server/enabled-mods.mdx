@@ -1,120 +1,189 @@
 ---
-title: "Enabled mods"
-description: "Installed is not the same as enabled. How a session decides what it runs, how load order is derived, and what every player must have."
+title: "Set mods in server.toml"
+description: "Write the mods, the gamemode and the map of a session in a configuration file."
 kind: how-to
 area: server
 sidebar:
-  order: 3
+  order: 1
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Installing a mod puts it on the machine, under `assets/workshop/<author>/<mod>/`.
-**Enabling** it puts it in the session. The two are separate, and the session is the
-one that decides: a player who installs a mod, returns to the menu and hosts again
-gets it without relaunching, and a mod you disable stays on disk for the next
-session that wants it.
+A session loads only the mods that the host enables from its installed mods. This page is for a person who starts `ironlark-game` with a configuration file and a content folder that this person makes. A player who uses only the launcher sets the mods in the launcher (refer to [Manage mods in the launcher](/start/mods/)).
 
-A mod is the one unit here — a gamemode, a map, a library another mod builds on are
-all mods, each named by its full two-segment id, `author:mod`. See
-[Mod identity](/modding/mod/identity/).
-
-## Enable a set
-
-In `config/server.toml`:
-
-```toml
-[session]
-mods = ["acme:chat", "acme:shop"]
-```
-
-List the mods you actually want. Anything a listed mod declares it needs is pulled
-in for you, so the list stays short and stays yours.
-
-## Three states, three intentions
-
-| Written | Runs |
+| Word | Meaning on this page |
 |---|---|
-| no `mods` key | everything installed — nobody has curated this install |
-| `mods = []` | the baseline alone — curated down on purpose |
-| `mods = [...]` | the baseline, these, and what these need |
+| Mod | The one unit of content. A gamemode, a map and a library are all mods. The ID of a mod is `<author>:<mod>` (refer to [Mod ID and names](/modding/mod/identity/)). |
+| Content folder | The folder that contains `workshop/`. A mod is installed when the folder `workshop/<author>/<mod>/` has a `mod.toml` that the engine can read. |
+| Configuration file | The file that the option `--config` gives. With no `--config`, the engine reads `config/server.toml` of the install (refer to [server.toml keys](/server/configuration/)). |
+| Dependency | A mod that a `[[needs]]` block of a different mod names (refer to [Depend on another mod](/modding/mod/dependencies/)). |
+| `baseline` mods | Two mods in `assets/workshop` of the install, which the engine enables in each session when they are installed: a map, and a mod with `roles = ["gamemode"]`. A content folder that you make does not contain them. |
 
-<Aside type="caution">
-An empty list and a missing key look similar and mean opposite things. The file can
-say both, so say the one you mean.
-</Aside>
+## Before you start
 
-## The baseline leads
+- The launcher installed `ironlark-game` in `~/.ironlark` (on Windows, `%USERPROFILE%\.ironlark`).
+- You have the `Email` and the `Password` of your account on the platform.
+- The command-line tool `ironlark-cli` is installed, and you did the sign-in with it (refer to [Install ironlark-cli](/modding/cli/) and [Sign in to publish](/modding/publish/account/)).
 
-Two mods ship with the game and are enabled in every session: `ironlark:freeroam`,
-the fallback gamemode, and `ironlark:badgrass`, the default map. They load first,
-you never list them, and an empty list still runs them — that is what keeps a bare
-session playable.
+## Select the mods
 
-Write everything else in full. Every entry is matched against the whole `author:mod`
-id, and an entry that is not an id at all refuses the session naming the text —
-`chat` alone is not an id, and a session listing it will not start.
+The example session has four mods: a map `mirren:field`, `mirren:lights`, `mirren:doors` and a gamemode `mirren:arena`. `mirren:hinges` is a dependency of `mirren:doors`.
 
-## Load order is derived, not written
+<Steps>
 
-Each mod declares what it needs in its manifest's `[needs]` table, with a version
-range per requirement — see [Dependencies](/modding/mod/dependencies/). The session
-resolves the closure over those declarations, and orders it so that **dependencies
-load before their dependents**, always.
+1. Make a folder for the session, and go into it:
 
-Your list's order is only the tiebreak between mods neither of which needs the
-other. It can never override a declared need, so "reorder the list" is not how you
-fix a startup race — the mod that reacts to another's startup declares the need, and
-the resolver does the rest. A mod the closure pulled in that nobody listed rides at
-the position of the earliest mod that needed it.
+   ```sh
+   mkdir session
+   cd session
+   ```
 
-The derived order is stated once at session start, and it is the receipt to check
-when in doubt:
+2. Get the mods of the session into the content folder `content`. Replace the IDs with the IDs of your mods. The tool makes the folder:
 
+   ```sh
+   ironlark-cli mod fetch mirren:field mirren:lights mirren:doors mirren:arena --content content
+   ```
+
+   For each dependency that is not in the folder, the tool gives a line with this form. In the example, it gives one for `mirren:hinges`:
+
+   ```text
+   <mod> needs <dependency> <versions>, which is not in this folder; fetch it too: ironlark-cli mod fetch <dependency> --content content
+   ```
+
+   When the platform does not have one of the mods, the tool puts no mod in the folder. It gives these lines, and its exit code is 1:
+
+   ```text
+   <id>: unavailable (no such mod or version, or taken down)
+   error: nothing was placed; correct or remove that id and run again
+   ```
+
+   You can also put a copy of the folder of a mod that you made in `content/workshop/<author>/<mod>/` (refer to [Make your first mod](/modding/first-mod/)). The names of the two folders give the ID of the mod.
+
+3. Start the command of each `fetch it too` line, until the tool gives no such line.
+
+4. In the folder `session`, make the file `server.toml` with this text:
+
+   ```toml
+   [session]
+   mods = ["mirren:field", "mirren:lights", "mirren:doors", "mirren:arena"]
+   gamemode = "mirren:arena"
+   map = "mirren:field"
+   ```
+
+5. In the folder `session`, start `ironlark-game` as the host. Replace `<email>` and `<password>` with the values of your account:
+
+   <Tabs syncKey="os">
+     <TabItem label="Windows">
+
+   ```powershell
+   & "$HOME\.ironlark\ironlark-game.exe" --become-host `
+     --content "$PWD\content" --config server.toml `
+     -c https://api.dev.ironlark.ywa.red `
+     -i https://auth.dev.ironlark.ywa.red `
+     -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket `
+     -e <email> -p <password>
+   ```
+
+     </TabItem>
+     <TabItem label="Linux">
+
+   ```sh
+   ~/.ironlark/ironlark-game --become-host \
+     --content "$PWD/content" --config server.toml \
+     -c https://api.dev.ironlark.ywa.red \
+     -i https://auth.dev.ironlark.ywa.red \
+     -s wss://centrifugo.dev.ironlark.ywa.red/connection/websocket \
+     -e <email> -p <password>
+   ```
+
+     </TabItem>
+   </Tabs>
+
+   | Option | Function |
+   |---|---|
+   | `--become-host` | Starts a session on this machine. |
+   | `--content` | The content folder, as a full path. |
+   | `--config` | The configuration file. |
+   | `-c` | The address of the platform. |
+   | `-i` | The sign-in address. The engine sends `-e` and `-p` to it. |
+   | `-s` | The address that connects the players of a session. |
+   | `-e`, `-p` | The `Email` and the `Password` of your account. |
+
+   <Aside type="caution">
+   `bash`, `zsh` and `pwsh` keep each command that you type. Thus they also keep the password that you give with `-p`.
+   </Aside>
+
+6. Find the lines `gamemode:` and `enabled:` in the file `logs/host.log` in the folder `session`. On Linux, the command window also shows them. On Windows, it shows no message (refer to [Problems with a mod](/modding/troubleshooting/)). With the file of step 4, the log gives these lines. The time at the start of each line is not shown:
+
+   ```text
+    INFO ironlark_game::plugins::modding::plugin::content: gamemode: mirren:arena
+    INFO ironlark_game::plugins::modding::plugin::content: enabled: 5 of 5 mod(s), in load order — mirren:field@1.0.0, mirren:lights@0.3.0, mirren:hinges@1.2.0, mirren:doors@1.0.0, mirren:arena@0.1.0
+   ```
+
+   The log also gives two messages with the text `baseline mod <id> is not installed; the session runs without it`. Your content folder does not contain the `baseline` mods. The session operates without them.
+
+</Steps>
+
+The line `enabled:` gives each mod that the session enables, with its version, in the load sequence. A mod loads after each of its dependencies. When two or more mods can load next, the mod that comes first in the list `mods` loads first.
+
+## Which mods a session enables
+
+The host enables mods only from its content folder. With `--content`, that folder replaces `assets` of the install.
+
+| Key `mods` in `[session]` | Mods that the session enables |
+|---|---|
+| No key, no configuration file, or a path of `--config` that is not there | Each installed mod. |
+| `mods = []` | The `baseline` mods and their dependencies. |
+| `mods = ["<id>", ...]` | The `baseline` mods, the mods of the list, and the dependencies of all these mods. |
+
+Each entry of the list is a full ID of an installed mod.
+
+## The gamemode
+
+When the session has two or more enabled mods with `roles = ["gamemode"]`, write the key `gamemode` in `[session]`. The option `--gamemode <id>` replaces the key. When the `baseline` mods are installed, one of these mods is the `baseline` gamemode. With two such mods and no selection, the session does not start, and the host log gives this message:
+
+```text
+ERROR ironlark_game::plugins::modding::plugin::content: several installed mods fill the gamemode role and none was selected; name one of these in [session] gamemode: mirren:arena, mirren:race
 ```
-enabled: 4 of 13 mod(s), in load order — ironlark:badgrass@0.1.0, ironlark:freeroam@0.1.0, acme:chat@1.0.0, acme:shop@1.0.0
+
+For the other selections and their messages, refer to [What a gamemode does](/modding/gamemodes/#how-the-host-selects-the-gamemode).
+
+## The map
+
+The key `map` in `[session]` selects the map. The option `--map <id>` replaces the key. With no selection, the host loads the map of the `baseline` mods. When the `baseline` map is not installed, write the key `map`.
+
+The map can come from each installed mod that has a `map.toml`, also from a mod that the session does not enable. But the host gives the platform only the mods that the session enables. Then the launcher of a second player does not get the mod of the map. If that mod is not installed on the machine of that player, the player cannot connect. Thus put the mod of the map in the list `mods`.
+
+When the host does not find the map, the host log gives a message with this form. The session ends. `ironlark-game` does not close and gives no error code.
+
+```text
+Map: '<id>' not in registry; available: [<ids>]
 ```
 
-## When the set cannot be resolved
+## When the session does not start
 
-The whole resolution fails rather than quietly skipping a name. A session missing a
-mod you asked for is not the session you configured, and finding that out from a
-missing door an hour later is worse than not starting.
+For each cause in this section, the host writes the cause to the log, and `ironlark-game` closes with an error code.
 
-Naming something that is not installed:
+One message gives each problem of the list. This message came from a list with the entries `"chairs"` and `"mirren:chairs"`, and from a second mod that accepts only version 2 of `mirren:hinges`:
 
-```
+```text
 this session's mods cannot be resolved:
-  'acme:chat' is not installed; named in the session's mod list
+  'chairs': a mod is named '<author>:<mod>'; this has no ':' and so names only an author is not a mod id
+  'mirren:chairs' is not installed; named in the session's mod list
+  'mirren:hinges' is installed at 1.2.0
+    'mirren:doors' needs '^1' (match)
+    'mirren:windows' needs '^2' (no match)
 Install a version every requirer accepts, or remove the mods that need it from the session's mod list.
 ```
 
-A version no requirer accepts — one installed version exists per mod, so two mods
-that disagree about it cannot both be satisfied, and the refusal names every side:
+When two mods are dependencies of each other, the message names the cycle. The session also does not start for a gamemode that the host cannot select (refer to [The gamemode](#the-gamemode)). A configuration file with an error, or with a key that the engine does not know, stops `ironlark-game` before the session.
 
-```
-this session's mods cannot be resolved:
-  'bree:text' is installed at 1.2.0
-    'acme:chat' needs '^1' (match)
-    'acme:shop' needs '^3' (no match)
-Install a version every requirer accepts, or remove the mods that need it from the session's mod list.
-```
+## The mods on a machine that connects
 
-Every violation is reported in one message, so one restart fixes all of them instead
-of revealing them one at a time. Two mods that need each other in a cycle are also a
-refusal, naming the whole cycle.
+The host selects the mods of the session. A machine that connects does not use the `[session]` of its configuration file.
 
-## Every player needs what the session runs
+- The host tells that machine the ID and the version of each enabled mod. It does not tell them for a mod with `kind = "pack"` or for a mod that is out of the session. Each of these mods must be installed there at the same version.
+- If one of these mods is not installed there, or has a different version, the host lets that machine into the session. Then that machine stops its session, and its window shows the cause. The cause starts with `this session runs content this install does not have:` and gives each of these mods as `<id>@<version>`. For a different version, it adds `(installed here at <version>)`. The log of the host shows the line `connection disconnected`, with no cause.
+- The mod of the map must also be installed there.
 
-The host resolves the set once and announces it — each mod with the exact version it
-runs. A joining player runs what the host announced, matched against their own disk;
-their own `[session]` list has no say in someone else's session. A player missing a
-mod, or holding it at a different version, is refused and told which — the exact
-text is on [Diagnose a failed join](/server/diagnose-a-failed-join/).
-
-There is no partial join, deliberately: the content they lack would simply be absent
-from the world around them, and a player who cannot see the doors everyone else
-walks through is in a worse state than one who was turned away.
-
-So the set you enable is the set every player must install, at the versions you run.
-Keep it small until you have a way to hand people content.
+For the messages of that machine, refer to [Fix join problems](/server/diagnose-a-failed-join/).

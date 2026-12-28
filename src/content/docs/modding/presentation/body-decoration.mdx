@@ -1,0 +1,184 @@
+---
+title: "Show text above players"
+description: "Make a mod that shows the name of each player above the body of that player."
+kind: how-to
+area: modding
+sidebar:
+  order: 30
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A mod can show one line of text above the body of each player. The text is the `text`
+field of the engine component `label` (refer to
+[Engine components](/reference/components/#label)).
+The server half of the mod writes it. The server half is the part of the code
+of a mod that operates only on the host, the machine that starts the session
+(refer to [When mod code runs](/modding/lifecycle/)).
+
+On this page you make the mod `mirren:nametag`. It is not the gamemode of the
+session, the one mod that can give a player the control of a body
+(refer to [What a gamemode does](/modding/gamemodes/)).
+It shows the
+name of each player above the body of that player.
+
+## Before you start
+
+Make a mod and load it in a session one time (refer to
+[Make your first mod](/modding/first-mod/)).
+
+## Show the name of each player
+
+<Steps>
+
+1. Go to the folder where you keep your mods. Make a mod with only a server
+   half:
+
+   ```sh
+   ironlark-cli mod create mirren:nametag --realms server
+   ```
+
+   Replace `mirren` with your author name. At `create mirren/nametag (y/n)`,
+   push the Enter key. The tool makes the folder `mirren/nametag`.
+
+2. Replace all the text of `mirren/nametag/mod.toml` with this text:
+
+   ```toml
+   [mod]
+   version = "0.1.0"
+   body-permissions = ["label"]
+   ```
+
+   The key `body-permissions` of `[mod]` (refer to
+   [mod.toml keys](/modding/mod/manifest/#mod)) lets the mod write
+   `label` on each body that a player controls
+   (refer to [Who can change entities](/modding/world/ownership/)).
+
+3. Replace all the text of `mirren/nametag/server/src/lib.rs` with this code:
+
+   ```rust
+   //! The server half of `mirren:nametag`.
+
+   // `Context`, `Player` and `Entity` come from this import.
+   use ironlark::server::prelude::*;
+
+   // The engine starts `on_control_changed` when the body of a player changes.
+   ironlark::server::hooks!(on_control_changed);
+
+   async fn on_control_changed(
+       _ctx: Context,
+       player: Player,
+       _previous: Option<Entity>,
+       current: Option<Entity>,
+   ) {
+       // `None`: the player has no body after this change.
+       let Some(body) = current else {
+           return;
+       };
+       match body.set_label(&player.name).await {
+           Ok(()) => log::info!("{player}: the body shows '{}'", player.name),
+           Err(e) => log::warn!("{player}: the body shows no name: {e}"),
+       }
+   }
+   ```
+
+   | Code | Function |
+   |---|---|
+   | `player.name` | The name of the player that other players see (refer to [player](/reference/player/)). |
+   | `body.set_label` | Writes the text of `label` on the body. The first write adds `label` to the body. |
+
+   The mod writes one time for each body that a player gets, not at each tick.
+
+4. Go into the folder of the mod and make the server half:
+
+   ```sh
+   cd mirren/nametag
+   ironlark-cli mod build
+   ```
+
+   The tool writes `nametag_server.wasm` in the folder of `mod.toml`.
+
+5. Examine the mod:
+
+   ```sh
+   ironlark-cli mod check
+   ```
+
+   When the mod has no defect, the tool shows `mirren:nametag is ready` at
+   the end.
+
+6. Make the folder `assets/workshop/mirren/nametag` in the folder of
+   `ironlark-game`. Put a copy of `mod.toml` and `nametag_server.wasm` into it.
+
+7. Open `config/server.toml` in the folder of `ironlark-game`, or make it. Add
+   `"mirren:nametag"` to the list `mods`:
+
+   ```toml
+   [session]
+   mods = ["mirren:nametag"]
+   ```
+
+   The session also keeps its map and its gamemode
+   (refer to [Set mods in server.toml](/server/enabled-mods/)).
+
+8. Start a session from a command line, with the command that you used for
+   your first mod
+   (refer to [Make your first mod](/modding/first-mod/#load-the-mod-in-a-session)).
+
+9. Open `logs/host.log` in the folder where you started `ironlark-game`
+   (refer to [Problems with a mod](/modding/troubleshooting/)). Find these
+   lines. The time at the start of each line is not shown here:
+
+   ```text
+    INFO ironlark::grants: decoration: 'mirren:nametag' declared [label] and may write exactly that on any player's body; the row answers to it, anyone with reach may reset it, and disabling the mod erases it everywhere
+    INFO ironlark::mod: player#1: the body shows 'Mirren' mod_id="mirren:nametag"
+   ```
+
+   The first line shows the permission. The second line shows the accepted
+   write.
+
+   The machines of the other players show your name above your body, up to the
+   distance in the field `max_distance` of `label`. A solid object between
+   the two bodies stops the text. Your machine does not show the text on the body that
+   you control.
+
+</Steps>
+
+## When the body of a player changes
+
+| Condition | Result |
+|---|---|
+| A second player comes into the session. | When that player gets a body, the mod writes the name of that player. |
+| The gamemode gives a player a different body. | The mod writes the name on the new body. The previous body keeps its text. While no player controls that body, the mod cannot change its text. |
+| A player goes out of the session. | The engine removes the body that it gave the player, with the text. A body from a mod stays with its text. |
+| The player comes back into the session. | The player gets a new number. When the player gets a body, the mod writes the name again. |
+
+## When the engine gives a refusal to the write
+
+`set_label` gives an error with code 1. This is the line of `mirren:nametag`
+with no `body-permissions` in `mod.toml`. The time at the start of the line is
+not shown here:
+
+```text
+ WARN ironlark::mod: player#1: the body shows no name: host refused (code 1): set-component refused: 'mirren:nametag' has no reach on entity 1, the body of '<user-id>': that player has not pressed a key of this mod, used or touched its entities shortly before. A key press reaches only the presser's own body, shortly after the press; another player's body is written by the mod that spawned it: raise a signal that mod listens to. A mod whose [mod] body-permissions names 'label' may write that row on any player's body. mod_id="mirren:nametag"
+```
+
+`'<user-id>'` is the account of the player. For a player with no account, the
+text is `player <number>`.
+
+| Cause | Correction |
+|---|---|
+| `mod.toml` has no `body-permissions = ["label"]`. | Do step 2 again, then steps 4 to 8. |
+| A different mod of the session also declares `label`, and it is before your mod in the load sequence. The host log has this `WARN` message: `decoration: 'mirren:nametag' also declares 'label', which '<other mod>' already holds; the earlier of the two in the enabled order decorates` | Write the list `mods` of step 7, with your mod and without that mod. |
+| The configuration of the session has `disabled-reach = ["bodies-spawned-by-others"]` for your mod (refer to [Disable parts of a mod](/server/mod-settings/)). | Tell the person who starts the session to remove that line. |
+
+## Other changes on the body of a player
+
+- A mod can show a model (`show-model`) or play an animation
+  (`play-animation`) on a body that a different mod made. This is possible
+  only for a short time after an act of the player of that body. It can change the color (`material`) only after
+  that player used or touched an entity of the mod
+  (refer to [entity](/reference/entity/#the-rule-of-who-can-change-an-entity)).
+- A `[grants]` row in the configuration of the session does not apply to a
+  body (refer to
+  [Give mods more rights](/server/grants/)).

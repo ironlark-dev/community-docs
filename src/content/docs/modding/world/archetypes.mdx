@@ -1,0 +1,257 @@
+---
+title: "Declare an entity type"
+description: "Declare in mod.toml the types of entity that the code of a mod adds to the world."
+kind: how-to
+area: modding
+sidebar:
+  order: 1
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+An archetype is a type of entity that a mod declares in its `mod.toml` file. An entity is an item in the world of a session, for example a container, a tool or an area. The server half of a mod adds entities of its archetypes to the world (refer to [Add and remove entities](/modding/world/entities/)). The server half is the part of a mod that operates on the host, the machine that operates the session.
+
+Each archetype gives the item that players see, a shape or a model. Its keys `solid`, `interact` and `contact` control the collider of each entity. A collider is the shape with which the engine stops bodies and finds touches. A body is an entity that the engine moves on the ground, or that a player controls, for example the body of a player (refer to [entity](/reference/entity/)).
+
+Before you start, you must have:
+
+- The command-line tool `ironlark-cli` (refer to [Install ironlark-cli](/modding/cli/)).
+- The tools of Rust, with `wasm32-wasip2` (refer to [Make your first mod](/modding/first-mod/#before-you-start)).
+- A session in which you can load a mod (refer to [Make your first mod](/modding/first-mod/)).
+
+## Make a mod with two archetypes
+
+The mod `mirren:crates` declares two archetypes. Each is a `box`. Bodies cannot go through an entity of `crate`. Players can see through an entity of `mist`, and bodies go through it. The mod adds one entity of each archetype near the first spawn point of the map. A spawn point is a point where the engine can put the body of a player.
+
+<Steps>
+
+1. In the folder where you keep your mods, make the mod with only a server half:
+
+   ```sh
+   ironlark-cli mod create mirren:crates --realms server
+   ```
+
+2. When the tool shows `create mirren/crates`, push the Enter key.
+
+3. Replace the text of `mirren/crates/mod.toml` with this text:
+
+   ```toml
+   [mod]
+   version = "0.1.0"
+
+   [[declares.archetype]]
+   id = "crate"
+   shape.kind = "box"
+   shape.size = [1.0, 1.0, 1.0]
+   material.color = "#8b5a2b"
+
+   [[declares.archetype]]
+   id = "mist"
+   shape.kind = "box"
+   shape.size = [2.0, 2.0, 2.0]
+   material.color = "#c8d2dc80"
+   solid = false
+   ```
+
+   | Key | Effect |
+   |---|---|
+   | `[[declares.archetype]]`, `id` | One archetype and its name in the mod. |
+   | `shape.kind`, `shape.size` | A `box`, 1 m on each side, with its middle at the position of the entity. The other types are `sphere`, `capsule` and `cylinder` (refer to [`shape`](/modding/mod/manifest/#shape)). |
+   | `material.color` | The color of the shape, `"#rrggbb"` or `"#rrggbbaa"`. With `aa` below `ff`, players can see through the shape. |
+   | `solid = false` | Bodies go through each entity of `mist`. |
+
+4. Look at `mirren/crates/server/Cargo.toml`. The tool wrote this text, with the two dependencies that the code uses:
+
+   ```toml
+   [package]
+   name = "crates-server"
+   version.workspace = true
+   edition.workspace = true
+   rust-version.workspace = true
+
+   # Only `cdylib`: nothing links a half as a library.
+   [lib]
+   crate-type = ["cdylib"]
+
+   [dependencies]
+   ironlark = { workspace = true }
+   log = { workspace = true }
+
+   [lints]
+   workspace = true
+   ```
+
+5. Replace the text of `mirren/crates/server/src/lib.rs` with this code. It finds the ground with `spatial::raycast` (refer to [spatial](/reference/spatial/)).
+
+   ```rust
+   // `Context`, `Entity`, `Player`, `SpawnPoint`, `Vec3`, `map` and `spatial`
+   // come from the prelude. `log` comes from `Cargo.toml`.
+   use ironlark::server::prelude::*;
+
+   // The macro reads `../mod.toml` and makes `protocol::archetype::Crate`
+   // and `protocol::archetype::Mist`.
+   mod protocol {
+       ironlark::declares!();
+   }
+
+   // The progress of the one placement of the two entities.
+   #[derive(Clone, Copy, PartialEq)]
+   enum Placement {
+       Looking,
+       Done,
+   }
+
+   ironlark::state! {
+       static PLACEMENT: Placement = Placement::Looking;
+   }
+
+   ironlark::server::hooks!(on_join);
+
+   const DOWN: Vec3 = Vec3::new(0.0, -1.0, 0.0);
+
+   // The host starts `on_join` when the map is in the world. At a join, if the
+   // mod did not place the entities, find the ground 4 m from the first spawn
+   // point. Put the crate there and the mist 4 m further.
+   async fn on_join(_ctx: Context, _player: Player) {
+       if PLACEMENT.get() == Placement::Done {
+           return;
+       }
+       let Some(point) = map::spawn_points().await.into_iter().next() else {
+           log::warn!("the map has no spawn point");
+           return;
+       };
+       let p = point.position;
+       let above = Vec3::new(p.x + 4.0, p.y + 10.0, p.z);
+       let ground = match spatial::raycast(above, DOWN, 50.0)
+           .exclude_every_entity()
+           .await
+       {
+           Ok(Some(ground)) => ground,
+           Ok(None) => {
+               log::warn!("no ground in the 50 m below the point");
+               return;
+           }
+           Err(e) => {
+               log::warn!("no ground: {e}");
+               return;
+           }
+       };
+       PLACEMENT.set(Placement::Done);
+       let y = ground.position.y;
+       let crate_at = SpawnPoint {
+           position: Vec3::new(above.x, y + 0.5, above.z),
+           yaw: 0.0,
+       };
+       if let Err(e) = Entity::spawn(protocol::archetype::Crate, crate_at).await {
+           log::error!("no crate: {e}");
+       }
+       let mist_at = SpawnPoint {
+           position: Vec3::new(above.x + 4.0, y + 1.0, above.z),
+           yaw: 0.0,
+       };
+       if let Err(e) = Entity::spawn(protocol::archetype::Mist, mist_at).await {
+           log::error!("no mist: {e}");
+       }
+   }
+   ```
+
+6. In the folder `mirren/crates`, make the server half:
+
+   ```sh
+   ironlark-cli mod build
+   ```
+
+   The tool writes `crates_server.wasm` in the folder of `mod.toml`.
+
+7. In the folder of `ironlark-game`, make the folder `assets/workshop/mirren/crates`. Put a copy of `mod.toml` and `crates_server.wasm` into it.
+
+8. If `config/server.toml` in the folder of `ironlark-game` has the list `mods` in `[session]`, add `"mirren:crates"` to the list.
+
+9. Start `ironlark-game` as the host (refer to [Load the mod in a session](/modding/first-mod/#load-the-mod-in-a-session)).
+
+10. In the file `logs/host.log`, find the lines with `mirren:crates` (refer to [Find the lines in the log](/modding/first-mod/#find-the-lines-in-the-log)).
+
+11. Move your body to the entity of `crate`. Your body stops at it.
+
+12. Move your body into the entity of `mist`, 4 m after the crate. Your body goes through it.
+
+</Steps>
+
+The log of a session on a test machine had these lines. The time at the start of each line is not shown here. The positions come from the map.
+
+```text
+ INFO ironlark_game::plugins::modding::registry::build: registry: indexed archetype 'mirren:crates/archetype/crate' (shape Box { size: [1.0, 1.0, 1.0] }, visible true, replication Dynamic, state machines [])
+ INFO ironlark_game::plugins::modding::registry::build: registry: indexed archetype 'mirren:crates/archetype/mist' (shape Box { size: [2.0, 2.0, 2.0] }, visible true, replication Dynamic, state machines [])
+ INFO ironlark::entity: spawn: spawned 'mirren:crates/archetype/crate' entity 2 at Vec3(4.0, 0.4999733, 12.0) for 'mirren:crates' with spawn model None and id None
+ INFO ironlark::interact: shape collision proxy spawned archetype=mirren:crates/archetype/crate root=1142v0 contact=false
+ INFO ironlark::entity: spawn: spawned 'mirren:crates/archetype/mist' entity 3 at Vec3(8.0, 0.9999733, 12.0) for 'mirren:crates' with spawn model None and id None
+```
+
+| Text | The cause |
+|---|---|
+| `registry: indexed archetype` | The engine accepted the archetype when the session started. |
+| `spawned 'mirren:crates/archetype/crate'` | The server half added an entity of `crate` at this position. |
+| `shape collision proxy spawned` | The engine made the collider of the crate. The entity of `mist` has no collider. |
+
+## The colliders of an archetype
+
+With `interact = true`, a player can use the entity (refer to [Let players use entities](/modding/world/interaction/)). With `contact = true`, the server half gets each touch on the entity (refer to [React when entities touch](/modding/world/contact/)). These two keys and `solid` give the collider of each entity:
+
+| The archetype declares | The collider of each entity |
+|---|---|
+| A `shape` and a `ground` table | The shape, as the collider of a body. Bodies cannot go through it, also with `solid = false`. |
+| A `shape` with no `ground`, and `solid` is not `false` | The shape. Bodies cannot go through it. |
+| A `shape` with no `ground`, `solid = false`, and `interact` or `contact` | The shape. Bodies go through it. |
+| A `shape` with no `ground`, `solid = false`, no `interact` and no `contact` | No collider. |
+| A `model` with no `shape`, and `interact` or `contact` | Colliders made from the surfaces of the model. Bodies stop at them. With `solid = false`, bodies go through them. |
+| A `model` with no `shape`, no `interact` and no `contact` | No collider, also when `solid` is `true`. |
+
+- With a `model` and a `shape`, the rows of a `shape` apply. The lowest point of the shape is at the position of the entity.
+- While a player controls an entity with a `shape`, the entity is a body. Bodies cannot go through it, also with `solid = false`.
+
+<Aside type="caution">
+A model with no `shape`, no `interact` and no `contact` stops no body. To make it solid, declare a `shape` in the same archetype.
+</Aside>
+
+## Show a model
+
+A `[[declares.model]]` block declares a file that a mod shows. An archetype gives the `id` of that block in its `model` key. Players see the model, not the shape:
+
+```toml
+[[declares.model]]
+id = "barrel"
+file.path = "barrel.glb"
+
+[[declares.archetype]]
+id = "barrel"
+model = "barrel"
+shape.kind = "cylinder"
+shape.radius = 0.4
+shape.height = 1.0
+```
+
+- `file.path` is a `.glb` file in the folder of the mod.
+- `visible` and `material.color` are only for an archetype with a `shape` and no `model`.
+
+## An incorrect archetype
+
+`ironlark::declares!` examines the names of the keys. For a key that an archetype does not have, `ironlark-cli mod build` makes no `.wasm` file. For `sold = false` in `mist`, it shows:
+
+```text
+error: ../mod.toml: [[declares.archetype]] 'mist' writes `sold`, which is no key of it; it holds `id`, `model`, `shape`, `visible`, `material`, `replication`, `interact`, `contact`, `solid`, `state-machines`, `engine-events`, `state-animations`, `ground`, `held-inputs`, `move-animations`, `start-values`, `state-factors`
+```
+
+With `material.color = "grey"` in `mist`, the tool makes `crates_server.wasm`, but the engine does not load the mod. The log has this message at the level `ERROR`:
+
+```text
+skipping mod mirren:crates: its manifest is invalid: TOML parse error at line 4, column 1
+  |
+4 | [[declares.archetype]]
+  | ^^^^^^^^^^^^^^^^^^^^^^
+archetype 'mist' declares material color 'grey', which is not a '#rrggbb' or '#rrggbbaa' hex colour: Invalid hex string
+; none of the mod's content or code will be available (manifest <path>)
+```
+
+If the list `mods` of the session gives the mod, the session does not start (refer to [Set mods in server.toml](/server/enabled-mods/)).
+
+All keys of an archetype are on the page of the keys of `mod.toml` (refer to [`[[declares.archetype]]`](/modding/mod/manifest/#declaresarchetype)).

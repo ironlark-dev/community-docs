@@ -1,124 +1,136 @@
 ---
-title: "Limits and pacing"
-description: "The real numbers, and the places the host drops or refuses a mod's work on purpose rather than stalling the world."
+title: "Mod limits"
+description: "This page gives each limit that the engine applies to a mod, and the result for the mod at the limit."
 kind: reference
 area: modding
 sidebar:
   order: 40
 ---
 
-Every cap here is deliberate, and every refusal names the number it broke. The
-vocabulary is [the glossary's](/glossary/); how work reaches a mod at all is
-[Realms and lifecycle](/modding/lifecycle/).
+A mod is a folder of files and code that the engine loads into a session. The engine applies the limits on this page to each mod. The code of a mod has two halves. The server half operates on the host of the session. The client half operates on each machine in the session, the host too.
 
-## Caps
+## The words in the tables
 
-| Limit | Value | What happens past it |
-|---|---|---|
-| Signal payload | 64 KiB | the raise is refused, with the cap in the answer |
-| Raises per mod, per tick, per bus | 16 | further raises this tick are refused; raise again next tick |
-| Per-mod signal inbox | 64 deliveries | a delivery to the full inbox is shed, loudly |
-| Raises held while a realm's mods still load | 256 | the raise is refused |
-| A signal name | 256 bytes | the name is refused |
-| A request's payload | 64 KiB | refused, with the cap in the answer |
-| Requests queued per mod | 32 | the arriving request is answered with a refusal instead of queued |
-| Presses and touches queued per mod | 64 | stale presses are shed first; a still-queued touch pair is cancelled whole |
-| Joins and leaves queued per mod | 32 | never shed — a mod that far behind is failed instead |
-| Input edges queued per client half | 8 | the arriving edge is shed rather than delivering a stale burst |
-| Events served between two ticks | 8 | the tick jumps the queue, so motion keeps integrating |
-| An event's authority over its player | 16 ticks | the event still delivers, but no longer lets the mod act on that player's body |
-| Memory per mod | 128 MiB by default; the operator raises or lowers it | growth past it ends the call and takes the mod out for the session — see below |
-| Guest execution in one call | 400 slices of ~5 ms | the call is ended and the mod restarted — see below |
-| Use-presses per player | 1 per 100 ms | the excess never reaches the mod |
-| A host call's answer | within 10 s | the call returns an error instead of waiting forever |
-| `find` results | 1024 | the list is capped |
-| Overlay text | 128 characters | the line is cut |
-| Interact reach | 3.0 m from the body | the press does not resolve |
-| Character step-up | 0.3 m | taller ledges block movement |
+| Word | Meaning |
+|---|---|
+| Hook | A function of the code of a mod that the engine starts, for example `init` or `on-tick`. |
+| Instance | The code of one half as the engine loads it on one machine. |
+| Code `<n>` | The function gives an `error` with this code (refer to [types](/reference/types/#error)). |
+| An error of the half | The engine stops the instance of the half on that machine. At the first error of the half in a session, the engine loads a new instance one time. At the second error, or at an error in `init`, the half is out of the session (refer to [When mod code runs](/modding/lifecycle/#when-an-error-occurs-in-the-code-of-a-mod)). |
+| Out of the session | The half stops on that machine until the session ends. The engine does not load a new instance. |
+| No sign | The mod gets no error and no hook start that tells it about the limit. |
+| Tick | One step of the time of the world, 64 in each second. Each machine counts the ticks of that machine. |
+| Signal bus | The area on one machine where the halves of one side send and get signals. The server halves have one, and the client halves have one. |
 
-The memory ceiling applies to your linear memory and your language runtime's
-garbage-collected heap separately, so a mod that ships an interpreter pays for
-both. It is `[limits] memory_mb` in
-[the server's configuration](/server/configuration/), so a heavy scripting mod
-and a small container are both real deployments.
+## The code of a half
 
-Size is rarely what hurts; frequency is. A payload raised at 4 Hz is routine;
-the same payload every tick is many times the traffic, and the 16-raise tick
-budget is what turns an accidental raise-per-tick-per-player loop into a typed
-refusal instead of a saturated bus.
+These limits apply to each half (refer to [client-api](/reference/client-api/) and [server-api](/reference/server-api/)).
 
-## Every mod has its own lanes, and each sheds by what it carries
+| Limit | Number | Where the engine applies it | Result for the mod |
+|---|---|---|---|
+| Time of one start of a hook | 400 parts of time (refer to the list below the table) | The machine of the half, while the hook operates | An error of the half. The log message contains `spent its call budget`. |
+| Memory of one instance of the half | 128 MiB, or the value of `memory_mb` | The machine of the half, when the memory becomes larger | Out of the session |
+| Items in one table of WebAssembly in one instance | 4096 | The machine of the half, when the table becomes larger | Out of the session |
+| Tables of WebAssembly in one instance | 16 | The machine of the half | Out of the session |
+| Memories of WebAssembly in one instance | 8 | The machine of the half | Out of the session |
+| WebAssembly instances in one instance of the half | 32 | The machine of the half | Out of the session |
+| Time that a function waits for the engine, for example `spawn`, `play-animation` or `request` | 10 seconds from when the engine accepts the work | The machine of the half, at the call | Code 100 |
+| Ticks that wait for one half | 1 | The machine of the half | No sign. The new tick replaces the tick that waits. The engine does not add the `dt` of the replaced tick to the `dt` of the new tick. |
+| Starts of `on-join`, `on-leave` and `on-control-changed` that wait for the server half | 32 | The host | A start of `on-leave` can come while the start of `on-join` for the same player waits. Then the engine removes the two starts. It also removes each start of `on-control-changed` for that player that waits. In other conditions, an error of the half. |
+| Pushes and releases of keys that wait for one client half | 8 | The machine of the half | No sign. The engine discards the new push or release. |
 
-Each mod has its own bounded mailbox, one lane per kind of work: one mod
-falling behind costs nobody else anything. Under pressure the host discards
-rather than waits, and what it discards depends on what the work means. Every
-shed is loud in the log.
+The parts of time:
 
-- **A tick is replaced, never queued.** A mod still busy when the next tick
-  lands keeps only the newest. Accumulate `dt`; never count ticks.
-- **A press is shed before a touch edge.** A lost press costs one player one
-  retry; a lost touch edge would corrupt paired `on_contact` state forever, so
-  the host cancels a *whole* still-queued pair — you hear neither half, and
-  your count stays right — before it would ever lose one half.
-- **A signal delivery is shed whole.** A subscriber whose inbox is full loses
-  *that* delivery rather than blocking the raiser. Signals are facts, not
-  transactions. A name declared with `keep = NEWEST` goes further: a newer
-  raise supersedes an older one by design (see
-  [The protocol schema](/modding/mod/protocol-schema/)).
-- **Joins and leaves are never shed.** A join is the only notice a mod gets
-  that a player exists. A mod so far behind that even that lane is full is
-  failed and restarted instead — see below.
-- **After 8 served events, the tick jumps the queue.** A mod saturated with
-  events must still integrate time, or its entities freeze while its handlers
-  keep firing.
-- **Authority goes stale at 16 ticks.** A routed event delivered late still
-  arrives — your bookkeeping needs it — but past 16 ticks it no longer confers
-  the right to act on that player's body. See
-  [Ownership](/modding/world/ownership/).
+- The engine has a counter that increases by one each 5 ms. Each increase while the hook operates uses one part.
+- A wait for the engine uses no parts. When the hook continues after a wait, and the counter increased during the wait, the hook uses one part.
+- Thus a hook that does not wait can operate for approximately 2 seconds.
+- The load of the half and its `init` use one set of 400 parts together. Each other start of a hook gets a new set of 400 parts.
 
-## Pacing: a mod runs in slices, and a call has a budget
+The memory limit applies to each memory of the instance. The host sets `memory_mb` in the `[limits]` table of the configuration file of its machine (refer to [server.toml keys](/server/configuration/)). Each machine uses the value in its configuration file.
 
-A guest is interrupted and forced to yield roughly every 5 ms, so one mod
-cannot hold the shared modding thread. An ordinary call never notices; a heavy
-one resumes on the next slice — up to **400 slices in one call**, after which
-the call is ended and the mod restarted. That is roughly two seconds of pure
-guest execution: far above any legitimate handler, and exactly where an
-accidental infinite loop ends up.
+## Messages between halves
 
-The consequence worth knowing: the wall-clock cost of a heavy call depends on
-how loaded the machine is, not only on the work. A one-off like `init` on a
-busy host can take noticeably longer than the same call on an idle one. Keep
-per-tick work small, and do not treat a slow first frame as a bug in your mod.
+A signal is a message that a half sends to each half that started `subscribe` for it. A request is a message from a client half to the server half, and it gets a reply. `SERVER_MODS`, `CLIENT_MODS` and `CLIENTS` are the values that tell which halves get a signal (refer to [signal](/reference/signal/) and [request](/reference/request/)).
 
-## When your mod is killed, and what a restart means
+| Limit | Number | Where the engine applies it | Result for the mod |
+|---|---|---|---|
+| Bytes of data in one signal | 65536 bytes | The machine that sends, at the call | Code 2 |
+| Bytes of data in one signal with `transit.keep = NEWEST` | 1024 bytes | The machine that sends, at the call | Code 2 |
+| Bytes in the full name of a signal | 256 bytes | The machine of the half, at the call | Code 100 from `subscribe`, and from `signal` for `SERVER_MODS` and `CLIENT_MODS` |
+| `SERVER_MODS` or `CLIENT_MODS` signals from one mod in one tick, on one signal bus | 16 signals | The machine that sends, at the call | Code 4 |
+| `CLIENTS` signals from one mod in one tick | 16 signals | Each machine that gets the signal | No sign. The machine discards the signal and writes a `WARN` log message. On that machine, these signals and the `CLIENT_MODS` signals of the same mod use one count. |
+| Signals of all mods that wait on one signal bus before the engine starts to give signals | 256 signals | The machine that sends, at the call | Code 4 and an `ERROR` log message |
+| `CLIENTS` signals of all mods that wait before the engine starts to give signals | 256 signals | Each machine that gets the signal | No sign. The machine discards the signal and writes an `ERROR` and a `WARN` log message. |
+| Calls of all mods of one machine that wait for the engine, `CLIENTS` signals too | 64 items | The machine of the call | A `CLIENTS` signal gets code 4. A different function that gives work to the engine, for example `play`, waits until the engine accepts the work. |
+| Messages that wait to go from one machine to the other machines | 128 messages | The machine that sends, after the call | A signal: no sign. That machine does not get the signal. A `WARN` log message, for example `mod signal '<name>' to conn <n> failed: <cause>`. A request of a client half: code 1. |
+| Signals that wait for one half | 64 signals | Each machine | No sign. That half does not get the signal. `ERROR` log message. |
+| Bytes in one message to a different machine (refer to the text below the table) | 65536 bytes | The machine that sends | A signal: no sign. A request: code 100 at the end of the 10 seconds of the wait. |
+| Bytes of data in one request | 65536 bytes | Each machine, at the call | Code 2 |
+| Requests from one player to one mod | 16 at one time. The host adds 1 each tick, to a maximum of 16. | The host, when the request comes | Code 1 |
+| Requests from one player to all mods together | 32 at one time. The host adds 2 each tick, to a maximum of 32. | The host, when the request comes | Code 1 |
+| Requests that wait for the server half | 32 requests | The host, when the request comes | Code 1 |
 
-A mod that breaks its bounds — a call past its budget, memory past the
-ceiling, a trap, a panic — is stopped and named in the server log, and every
-other mod keeps running. The first time, the host restarts it with a fresh
-instance:
+A message to a different machine holds a `CLIENTS` signal, a request or a reply, with its name and some bytes that the engine adds. The count of these bytes changes with the values. Thus the data in such a message must be smaller than 65536 bytes by the name and these bytes.
 
-- your entities are despawned first, so your `init` can spawn them again
-  without doubling;
-- `init` runs again, and `on_join` is replayed for every player who was
-  present when the old instance died and still is — treat a replayed join as
-  current, because for your fresh instance it is;
-- anything you kept only in memory is gone.
+## Entities in the world
 
-The second failure, or any memory-ceiling kill — a fresh instance would hit
-the same ceiling — takes the mod out for the rest of the session.
+An entity is an item in the world of the session. A use is a push of the key `E` by a player who looks at an entity, when the host accepts the push. A touch is a contact between the collider of an entity and a different item (refer to [entity](/reference/entity/)).
 
-One edge worth coding for: a player can leave while your mod is restarting, so
-`on_leave` may name a player your fresh instance never saw join. Treat it as a
-no-op.
+| Limit | Number | Where the engine applies it | Result for the mod |
+|---|---|---|---|
+| Bytes in one text value of a field of a component | 256 bytes | The host, at `set-component` | Code 100 |
+| Animations in one `play-animation` | 8 | The host, at the call | Code 2 |
+| States in `until` of one `play-animation` | 8 | The host, at the call | Code 2 |
+| States in one `in-states` | 256 | The machine of the half, at the call | Code 2 |
+| Fields in `fields` of one `in-states` or `row-of` | 64 | The machine of the half, at the call | Code 2 |
+| Items in the lists of one `enter-state-of-each` | 256 | The machine of the half, at the call | Code 2 |
+| New paths of engine components that `resolve` gives numbers to, for all mods of one machine in one session | 1024 | The machine of the half, at the call | Code 2 |
+| Entities in `exclude` of one `raycast` or `intersections` | 1024 | The host, at the call | Code 2 |
+| Items that one `intersections` gives | 1024 | The host | No sign. The result has the first 1024 items that the host finds. |
+| Uses and touches that wait for the server half | 64 | The host | The host removes the start and the stop of one touch that waits, or the newest use that waits. If it cannot remove one, an error of the half. |
+| Uses of one player | 1 in each 100 ms | The host | No sign. The hook does not start. |
+| Distance from the body of the player to the point of the use | 3 m | The host | No sign. The hook does not start. |
+| Time in which the mod can change the body of a player after the host accepts a use | 128 ticks | The host, at the call | Code 1 (refer to [Who can change entities](/modding/world/ownership/)) |
+| Time in which the mod can change the body of a player after the key push that a request of its client half sends | 128 ticks | The host, at the call | Code 1 |
+| Time in which the mod can change the body of a player after the start of `on-contact` for a touch | 16 ticks | The host, at the call | Code 1 |
 
-## Ordering you can rely on
+## Sounds
 
-- **Load order, and so `init` order, is the enabled set's order** — derived
-  from dependencies, the same on every peer. See
-  [Dependencies](/modding/mod/dependencies/).
-- **Deliveries to one mod arrive in raise order**, because one delivery task
-  per mod is the only caller of its handlers.
-- **A signal does not synchronize with the raiser's other work.** "Hear a
-  signal, then read the world" is an anti-pattern; the payload carries
-  everything the receiver needs. See
-  [Signals](/modding/messaging/signals/).
+These limits apply to the function `play` and to the sound files of a mod (refer to [audio](/reference/audio/)).
+
+| Limit | Number | Where the engine applies it | Result for the mod |
+|---|---|---|---|
+| Sounds of one mod that play at one time | 8 | The machine of the call. The server half and the client half of the mod use the same count. | Code 100 |
+| Sounds that one mod starts in a short time | 8 together, then 4 each second | The machine of the call, with the same count | Code 100 |
+| Sounds that play on one `bus` at one time | 32 | Each machine that plays the sound | No sign. The function gives `ok`, and that machine does not play the sound. |
+| Type of a sound file | `.wav` or `.ogg` | Each machine, when the session starts on it | On the host, the mod is out of the session. On a different machine, the mod stays, and that machine does not play the sound. |
+| Bytes in one sound file | 4194304 bytes | Each machine, when the session starts on it | As for the type |
+| Length of one sound | 15 seconds | Each machine, when the session starts on it | As for the type |
+| Sample rate of one sound | 48000 Hz | Each machine, when the session starts on it | As for the type |
+| `channels` in one sound file | 2 | Each machine, when the session starts on it | As for the type |
+| Time to read one sound file | 5 seconds | Each machine, when the session starts on it | As for the type |
+
+## Text from a mod
+
+These limits apply to the text that a mod shows and writes (refer to [ui](/reference/ui/) and [log](/reference/log/)).
+
+| Limit | Number | Where the engine applies it | Result for the mod |
+|---|---|---|---|
+| `char` values in the screen text of one mod | 128 | The machine of the call | No sign. The engine keeps the first 128 `char` values and writes a `debug` log message. |
+| Calls of `log` in one start of a hook | 64 calls | The machine of the half | No sign. The engine writes the lines of the first 63 calls. For call 64, it writes this `ERROR` line and not the text: `mod '<id>': wrote 64 log lines in one call; dropping the rest`. For each subsequent call in that start of the hook, it writes no line. |
+| Bytes in the text of one `log` call | 8192 bytes | The machine of the half | No sign. The engine keeps the first 8192 bytes or less, and does not cut a UTF-8 symbol. First, it writes `mod '<id>': a <n>-byte log line was cut at 8192 bytes` at the level `ERROR`. |
+## The files of a mod
+
+The engine examines these numbers in `mod.toml` (refer to [mod.toml keys](/modding/mod/manifest/)).
+
+| Limit | Number | Where the engine applies it | Result for the mod |
+|---|---|---|---|
+| Fields of one component in `[[declares.component]]` | 64 | Each machine, when it finds the mod | The engine does not load the mod. |
+| Bytes in one text `value` of a field in `[[declares.component]]` | 256 bytes | Each machine, when it finds the mod | The engine does not load the mod. |
+| Records in `bone-shapes` of one model in `[[declares.model]]` | 16 | Each machine, when it finds the mod | The engine does not load the mod. |
+| Different input hooks in `held-inputs` of one archetype in `[[declares.archetype]]` | 16 | Each machine, when it finds the mod | The engine does not load the mod. |
+| State machines that the ground step of one archetype reads (refer to the text below the table) | 8 | Each machine, when a session starts | The engine does not use the archetype. |
+
+The ground step of an archetype reads each state machine that `state-factors` names or that `held-inputs` changes. It also reads each state machine that contains one of them.
+
+The limits of a sound file are in the table of the sounds. The platform sets the largest number of bytes for each type of file in an upload (refer to [Publish a mod](/modding/publish/)).

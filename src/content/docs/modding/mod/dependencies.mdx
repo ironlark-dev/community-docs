@@ -1,0 +1,164 @@
+---
+title: "Depend on another mod"
+description: "Write in mod.toml each mod that is necessary for your mod, and a session then loads it before your mod."
+kind: how-to
+area: modding
+sidebar:
+  order: 30
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A `[[needs]]` block in `mod.toml` contains the ID of a different mod that is necessary for your mod. When a session enables your mod, it also enables the other mod. A session enables a mod when it puts the mod in its set of mods.
+
+Before you start, you must have the command-line tool `ironlark-cli` and the tools of Rust (refer to [Make your first mod](/modding/first-mod/#before-you-start)).
+
+## Make a mod that gets a state machine from a different mod
+
+A release of `ironlark-game` has the mod `ironlark:std` in `assets/workshop/ironlark/std`. It declares state machines, a `rig-spec` and input hooks, and it has no code. A state machine is a set of states of an entity, for example `upright` and `lowered`. The mod `mirren:guards` declares an archetype, a type of entity, with the state machine `stance` of `ironlark:std`.
+
+<Steps>
+
+1. In the folder of your mods, make the mod with only a server half, the part that operates on the host of the session:
+
+   ```sh
+   ironlark-cli mod create mirren:guards --realms server
+   ```
+
+2. When the tool shows `create mirren/guards`, push the Enter key.
+
+3. Replace the text of `mirren/guards/mod.toml` with this text:
+
+   ```toml
+   [mod]
+   version = "0.1.0"
+
+   [[needs]]
+   mod = "ironlark:std"
+   version = "^0.1"
+
+   [[declares.archetype]]
+   id = "guard"
+   shape.kind = "box"
+   shape.size = [0.6, 1.8, 0.6]
+   state-machines = ["ironlark:std/state-machine/stance"]
+   ```
+
+   | Key | Effect |
+   |---|---|
+   | `mod` | The ID of the other mod, `"<author>:<mod>"`. |
+   | `version` | The versions of the other mod that your mod accepts. `"^0.1"` accepts `0.1.0` and each subsequent `0.1` version. |
+   | `state-machines` | The full name of the state machine, `<author>:<mod>/state-machine/<id>`. |
+
+4. Replace the text of `mirren/guards/server/src/lib.rs` with this code:
+
+   ```rust
+   // The macro reads `../mod.toml` and makes `protocol::archetype::Guard`.
+   mod protocol {
+       ironlark::declares!();
+   }
+
+   ironlark::server::hooks!(init);
+
+   // `log` is a dependency in `server/Cargo.toml`, which the tool wrote.
+   async fn init() {
+       log::info!("mirren:guards server: loaded");
+   }
+   ```
+
+5. In the folder `mirren/guards`, make the code:
+
+   ```sh
+   ironlark-cli mod build
+   ```
+
+6. In the folder of `ironlark-game`, make the folder `assets/workshop/mirren/guards`. Put a copy of `mod.toml` and `guards_server.wasm` into it.
+
+7. Do steps 2 and 3 of [Load the mod in a session](/modding/first-mod/#load-the-mod-in-a-session). Write `mirren:guards` where they show `mirren:greeter`.
+
+8. In `logs/host.log` in the folder where you started `ironlark-game`, find these lines. These lines do not show the time at the start of each line:
+
+   ```text
+    INFO ironlark_game::plugins::modding::registry::build: registry: indexed archetype 'mirren:guards/archetype/guard' (shape Box { size: [0.6, 1.8, 0.6] }, visible true, replication Dynamic, state machines ["ironlark:std/state-machine/stance"])
+    INFO ironlark::mod: mirren:guards server: loaded mod_id="mirren:guards"
+   ```
+
+   In the line with `enabled:`, `ironlark:std@0.1.0` is before `mirren:guards@0.1.0`.
+
+</Steps>
+
+## The effects of the block
+
+| Where | Effect |
+|---|---|
+| `ironlark-cli mod build` and `mod check` | They do not examine the values. `ironlark::declares!` gives a compile error only for a key that is not `mod` or `version`, and for a table `[needs]`. Thus the tool makes the code of a mod with an incorrect block. Then the engine does not load the mod, or the session does not start. |
+| The files of the other mod | `ironlark-cli` does not get them to make the code of your mod. It reads only a `protocol.proto` that your `protocol.proto` imports (refer to [protocol.proto format](/modding/mod/protocol-schema/#the-signals-of-a-different-mod)). |
+| The engine reads `mod.toml` | It examines each block (refer to [mod.toml keys](/modding/mod/manifest/#needs)). |
+| A session starts | The host enables the mods in the blocks of each enabled mod, and compares their versions. In the load sequence, each mod is after the mods in its blocks. If two mods are in the blocks of each other, the session does not start. Each machine that connects must also have these mods, each at the same version as on the host (refer to [Set mods in server.toml](/server/enabled-mods/)). |
+
+## The items that a mod can get from a different mod
+
+| Item | Where you write it | With no `[[needs]]` block for the other mod |
+|---|---|---|
+| A state machine or an animation in an archetype, or a `rig-spec` in a model, an animation or a bone map | `mod.toml`, with the full name | The engine does not load your mod. |
+| A signal | An `import` line in `protocol.proto` | If the session does not enable the other mod, the function `send` of the signal gives `ErrorKind::NotDeclared`. |
+| A sound, an archetype, an animation or a state machine, in the server half | A function of `ironlark::server::resolve`, with the full name | If the session does not enable the other mod, the function gives `ErrorKind::NotDeclared`. |
+
+## The versions that a block accepts
+
+The engine compares `version` with the `[mod] version` of the installed copy of the other mod.
+
+| `version` | Accepts | Does not accept |
+|---|---|---|
+| `"^0.1"` or `"0.1"` | `0.1.0`, `0.1.5` | `0.2.0` |
+| `"^1.2"` | `1.2.0`, `1.9.9` | `2.0.0` |
+| `"~0.1.2"` | `0.1.5` | `0.1.0`, `0.2.0` |
+| `"=0.1.0"` | `0.1.0` | All other versions |
+| `">=0.1, <0.3"` | `0.1.0`, `0.2.0` | `1.2.0` |
+| `"*"` | All versions with no `-` part | Versions with a `-` part |
+
+- A version with a `-` part, for example `1.3.0-dev.1`, is accepted only by a `version` that has `1.3.0` with a `-` part, for example `"^1.3.0-dev"`.
+- Put a comma between two conditions.
+- A message of the engine shows `"0.1"` as `'^0.1'`.
+
+## When the engine does not load your mod
+
+For a defect in a block, the log gives one message when the engine finds the mod. The example with no `[[needs]]` block gives this message. `<content folder>` replaces the start of the path:
+
+```text
+ERROR ironlark_game::plugins::modding::discovery: skipping mod mirren:guards: archetype 'guard' names 'ironlark:std/state-machine/stance', and the mod does not need 'ironlark:std'; add a [[needs]] block with mod = "ironlark:std"; none of the mod's content or code will be available (manifest <content folder>/workshop/mirren/guards/mod.toml)
+```
+
+If the list `mods` of the session has your mod, the session then also does not start. The message of the session gives `'mirren:guards' is not installed; named in the session's mod list`.
+
+For the other defects, the text after `skipping mod <ID of the mod>:` is:
+
+| Defect | Text |
+|---|---|
+| No `version` | `its manifest is invalid: TOML parse error at line 4, column 1`, line 4 of `mod.toml` with a mark, then ``missing field `version` `` |
+| A key that is not `mod` or `version` | `its manifest is invalid: TOML parse error at line 6, column 1`, line 6 of `mod.toml` with a mark, then ``unknown field `versions`, expected `mod` or `version` `` |
+| A `mod` that is not an ID | `its manifest is invalid: a [[needs]] block names mod 'std': a mod is named '<author>:<mod>'; this has no ':' and so names only an author, which is not a mod id; write mod = "<author>:<mod>"` |
+| A `version` that the engine cannot read | `its manifest is invalid: the [[needs]] block of 'ironlark:std' states version 'latest', which is not a version requirement: unexpected character 'l' while parsing major version number` |
+| `kind = "pack"` in `[mod]` and `version = "^0.1"` in the block of `mirren:guards` | `its manifest is invalid: a pack pins its members exactly, so the [[needs]] block of 'mirren:guards' must state version = "=^0.1", not '^0.1'; a range there freezes whatever the range resolves to`. The `"=^0.1"` in it is not a correct `version`. Write `"=0.1.0"`. |
+
+## When the session does not start
+
+A session enables your mod, and a mod in its blocks is not installed, or its version is not accepted. Then the session does not start, and `ironlark-game` closes. One message gives all of these problems. A mod that the engine does not load is not installed for the session.
+
+With no `ironlark:std` in `assets/workshop`, the log gives:
+
+```text
+ERROR ironlark::content: this session's mods cannot be resolved:
+  'ironlark:std' is not installed
+    'mirren:guards' needs '^0.1' (not installed)
+Install a version every requirer accepts, or remove the mods that need it from the session's mod list. stage="resolve"
+```
+
+With `version = "^0.2"`, the log gives:
+
+```text
+ERROR ironlark::content: this session's mods cannot be resolved:
+  'ironlark:std' is installed at 0.1.0
+    'mirren:guards' needs '^0.2' (no match)
+Install a version every requirer accepts, or remove the mods that need it from the session's mod list. stage="resolve"
+```

@@ -1,0 +1,116 @@
+---
+title: "Disable parts of a mod"
+description: "Write a table in the configuration file to disable input hooks of one mod, or its writes to bodies."
+kind: how-to
+area: server
+sidebar:
+  order: 6
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+The table `[mods."<author>:<mod>"]` of the configuration file disables parts of one mod. The other parts of the mod continue to operate.
+
+- An input hook is a function of a mod that the engine starts when the player pushes a given button of the keyboard.
+- An entity is an item in the world of a session. A body is an entity that the engine moves on the ground, or that a player controls (refer to [entity](/reference/entity/)).
+
+The table has two keys. Each key is optional.
+
+| Key | Value | Effect | Where it operates |
+|---|---|---|---|
+| `disabled-hooks` | A list of IDs of input hooks of the mod | The engine does not start these hooks. | Only on the machine that reads the file. In the file of the host, it disables the hooks only for the person at the host. Each player who connects can continue to start them. |
+| `disabled-reach` | `["bodies-spawned-by-others"]`. This is the only value. | The mod cannot write to a body that it did not add. If the mod is the gamemode of the session, it can continue to give a player the control of a body and to release it. | On the host, thus for all players of the session. |
+
+The configuration file is the file that the option `--config` of `ironlark-game` gives. With no `--config`, the engine reads `config/server.toml` of the install (refer to [server.toml keys](/server/configuration/)). The engine reads the file one time, when `ironlark-game` starts.
+
+The launcher can write its configuration file again at each start. Then the launcher removes a table that you added to that file. Thus the steps are for a person who starts `ironlark-game` with a configuration file that this person writes.
+
+## Write the table of one mod
+
+The steps use the mod `mirren:bell` as an example. Its input hook `ring-bell` starts when the player pushes B.
+
+<Steps>
+
+1. Start `ironlark-game` as the host with the mod, with `--config` and the path of your configuration file (refer to [Set mods in server.toml](/server/enabled-mods/)).
+
+2. Open the file `logs/host.log` in the folder where you started `ironlark-game`.
+
+3. Find the line with `mod_id=mirren:bell realm=client`. The IDs of the input hooks come after `declares:`. The sample does not show the time at the start of the line:
+
+   ```text
+    INFO ironlark::mod: heard: init; silent: on_tick (not implemented), on_signal (fires for names this half subscribes to); declares: ring-bell (input on key:b) mod_id=mirren:bell realm=client stage="hooks"
+   ```
+
+4. Close `ironlark-game`.
+
+5. Add this table to the configuration file of step 1:
+
+   ```toml
+   [mods."mirren:bell"]
+   disabled-hooks = ["ring-bell"]
+   disabled-reach = ["bodies-spawned-by-others"]
+   ```
+
+   Write the ID of the mod in quotation marks.
+
+6. Start `ironlark-game` again with the same command as in step 1.
+
+7. Find these two messages in `logs/host.log`. On Linux, the command window also shows them. On Windows, it shows no message (refer to [Problems with a mod](/modding/troubleshooting/)):
+
+   ```text
+    INFO ironlark::grants: reach: the operator disabled reach on bodies spawned by other mods for 'mirren:bell' (disabled-reach in its [mods] table); it writes only the bodies it spawned mod_id=mirren:bell
+    INFO ironlark::mod: heard: init; silent: on_tick (not implemented), on_signal (fires for names this half subscribes to); declares: ring-bell (input on key:b) (disabled) mod_id=mirren:bell realm=client stage="hooks"
+   ```
+
+   The text `(disabled)` after the hook shows that the engine does not start the hook on this machine. The line `reach:` shows that `disabled-reach` operates. If the log does not show `(disabled)` or the line `reach:`, the ID of the mod in the table name is not correct.
+
+</Steps>
+
+## The functions that `disabled-hooks` does not disable
+
+- The key disables only input hooks. The other hooks of the mod, for example `init` and `on-tick`, operate. To remove the full mod from a session, refer to [Set mods in server.toml](/server/enabled-mods/).
+- A mod that names the hook in `held-inputs` continues to read the buttons of the hook that the player holds (refer to [Make an entity walk](/modding/world/walking-bodies/)).
+
+For the input hooks that a mod declares, refer to [Handle key presses](/modding/presentation/input/).
+
+## The access that `disabled-reach` does not disable
+
+- The mod can write to the bodies, and to the parts of bodies, that it added.
+- The mod can read all bodies.
+- The mod can write to entities that are not bodies, with the usual rule.
+
+The key also stops the write access that other rules give to a mod (refer to [Who can change entities](/modding/world/ownership/)). An example is the access after the player of the body pushes a button of the mod. The function of the mod gets an error with this text:
+
+```text
+<function> refused: the operator disabled reach on bodies spawned by other mods for '<mod>' (disabled-reach in its [mods] table), so it may not write entity <number>, <body>. Spawn the body, or ask the operator.
+```
+
+`<body>` is `the body of <player>`, or `a body nobody controls`.
+
+## Errors in the table
+
+| Error | Result |
+|---|---|
+| A key or a value that the engine does not know, or a value of the incorrect type | The engine does not accept the file. `ironlark-game` closes with exit code 1. |
+| An ID in `disabled-hooks` that is not an input hook of the mod | The log gives an `ERROR` message. The session starts. |
+| A table for a mod that the session does not enable | The table has no effect. The log gives no message. |
+
+When the engine does not accept the file, the log gives this message. `<file>` is the path of the configuration file:
+
+```text
+ERROR ironlark_game: invalid <file>: TOML parse error at line <line>, column <column>
+```
+
+Then the log gives the line of the file, a mark below the error, and one of these lines:
+
+| Text in the file | Last line of the log |
+|---|---|
+| `disabled_hooks = ["ring-bell"]` | ``unknown field `disabled_hooks`, expected `disabled-hooks` or `disabled-reach` `` |
+| `disabled-reach = ["bodies"]` | ``unknown variant `bodies`, expected `bodies-spawned-by-others` `` |
+| `disabled-hooks = "ring-bell"` | `invalid type: string "ring-bell", expected a sequence` |
+
+For `disabled-hooks = ["ring"]`, the log gives this message:
+
+```text
+ERROR ironlark_game::plugins::modding::plugin::session: session: [mods."mirren:bell"] disables the hook 'ring', which neither half of that mod declares
+```

@@ -1,26 +1,19 @@
 ---
-title: "Start here"
-description: "The path from nothing installed to a session with a friend in it, and from there to your first mod."
+title: "For players"
+description: "Gives the pages that a new player reads to get Ironlark, host a session and connect to the session of a host."
 kind: explanation
 area: start
 sidebar:
-  order: 0
-  label: "The first hour"
+  order: 1
+  label: "Overview"
 ---
 
-Three steps, in order. Each one leaves you with something working.
+import { Badge } from '@astrojs/starlight/components';
 
-1. **[Install and run](/start/install/)** — get the launcher, log in, and know where
-   the game puts things. On Linux, [sound and devices](/start/linux/) covers the one
-   thing most likely to need a hand.
-2. **[Run a server](/start/run-a-server/)** — host a session and have a friend join
-   it. There is no port to forward and no server to rent; you host from the game.
-3. **[Your first mod](/modding/first-mod/)** — write something the session runs.
-   Everything in Ironlark that is not the engine is a mod, including the gamemode
-   and the map you just played on. It starts by installing
-   [the command-line tool](/start/cli/).
+These pages are for a person who plays or hosts Ironlark. Start with [Install Ironlark](/start/install/). To make a mod, refer to [Make your first mod](/modding/first-mod/).
 
-If you are here to operate a session rather than build for one,
-[Running a server](/server/) is your area. Before you plan anything large, read
-[The boundary today](/boundary/) — the list of things the engine cannot do yet is
-much cheaper to read now than to discover halfway through a build.
+- [Install Ironlark](/start/install/) — You get the launcher from the site with your account, and the launcher installs Ironlark and starts it.
+- [Host a game](/start/run-a-server/) — Start a session on your machine from the launcher, and give a second player the text to connect.
+- [Join a game](/start/join/) — Use "Join" in the launcher to connect to the session of a different player, and see the result.
+- [Manage mods in the launcher](/start/mods/) — The Mods screen of the launcher gets the mods of other authors and sets the mods that your session has. <Badge text="not-built" variant="caution" />
+- [Fix sound on Linux](/start/linux/) — Find the cause when Ironlark on Linux plays no sound or plays it on the incorrect device, and correct it.

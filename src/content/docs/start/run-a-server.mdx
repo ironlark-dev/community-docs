@@ -1,164 +1,91 @@
 ---
-title: "Run a server"
-description: "From nothing to a session your friend has joined. What hosting means today, why there is no port to forward, and how to tell a working session from a broken one."
+title: "Host a game"
+description: "Start a session on your machine from the launcher, and give a second player the text to connect."
 kind: tutorial
 area: start
 sidebar:
   order: 2
 ---
 
-import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
 
-By the end of this you will have a session running and somebody else standing in it.
-
-## What you get, and what you do not
-
-**Works today:** you host by running the game yourself, with `--become-host`. Other
-players connect to you. You choose the map, the mods and the gamemode.
-
-**Not yet:** a dedicated server — a host with nobody attached, that you start on a
-machine and leave running. It is not built.
-
-**So:** the session lives as long as you are in it. When you leave, it ends. Plan
-around that for now; the configuration you write does not go to waste, and
-[Configuration](/server/configuration/) explains exactly which part carries over.
-
-<Aside type="caution" title="There is no port to forward">
-If you have run a Minecraft or Valheim server, stop before you open your router.
-
-Ironlark connects players peer-to-peer over WebRTC. There is no listening port: a
-fresh port is negotiated per player, and when a direct path cannot be found, traffic
-goes through a relay the game fetches for you. Nothing to forward, nothing to open,
-no firewall rule to write.
-
-It is also why players do not connect to an address. They connect to **you**.
-</Aside>
+The launcher can start Ironlark on your machine as the host of a session. A
+session is the world that one host operates, with the machines that connect to
+it. A
+second player connects to your session with the "host identity" of your
+account, a text that the launcher copies for you. The second player does not
+use the address of your machine. You do not open a port in your router
+(refer to [How joining works](/server/connectivity/)). If the second
+player cannot connect, refer to
+[Fix join problems](/server/diagnose-a-failed-join/).
 
 ## Before you start
 
-- The game, [installed](/start/install/) and able to log in. Hosting uses your
-  account.
-- One friend with the game, who can also log in.
-- Both of you on the same version. A version mismatch is refused, and says so.
+- The launcher is on your machine, and it shows the name of your account at
+  its bottom left (refer to [Install Ironlark](/start/install/)).
+- The second player has the launcher and an account.
 
-## Host a session
+## Start the session
 
 <Steps>
 
-1. **Start it**
+1. At the left of the launcher, select "Play".
 
-   From the launcher: pick **Host**, choose a map, and launch. That is the whole
-   step — the launcher knows which servers to talk to and signs you in.
+2. Select "Host".
 
-   The map is a mod id, `author:mod`. `ironlark:badgrass` ships with the game.
-   Leave it unset and the session takes whatever the configuration selects, or the
-   default.
+3. If the large button shows "Download & verify", select it. When the install
+   is complete, the button shows "Launch host".
 
-2. **Find your user id**
+4. The "map" list shows a map. To use a different map, select it in the list.
 
-   Your friend needs one thing from you, and it is not an IP address. It is your
-   **user id** — the id of your account. A session is addressed by who is hosting
-   it, so there is no address to forward and no port to open.
+5. Select "Launch host".
 
-   It is in your log at startup:
+   The button shows each part of the start, for example "Checking for game updates".
+   Then it shows "Running", and the window of Ironlark opens.
 
-   ```
-   INFO authenticated user=af74f667-2824-4997-acae-361b3faed910 name=Alice
-   ```
-
-   and again when the session opens:
-
-   ```
-   INFO Starting host session: user=af74f667-…, name=Alice
-   ```
-
-   Logs are `logs/host.log` and `logs/client.log`, beside the install. Send your
-   friend that user id.
-
-   The `name` beside it is what other players see you called. It comes from your
-   account rather than from anything you pass on the command line, so a joining
-   player cannot arrive under someone else's name.
-
-3. **Have your friend join**
-
-   In their launcher: **Join**, paste your user id into the host field, launch.
-
-   A joining player does not choose a map. They load whatever the host is running.
-
-4. **Confirm it actually worked**
-
-   This is the step people skip, and it is the one that matters. In the host log, a
-   healthy session reads: the mods loading, each one named; then the joiner being
-   admitted; then the joiner staying.
+6. Look at the panel at the top left of the window of Ironlark. Its first
+   line is `Ironlark - HOST - READY`.
 
 </Steps>
 
-<Aside type="danger" title="A refused player also logs that it joined">
-"It connected" proves nothing on its own. What separates a real join from a refused
-one is whether the player is still there a moment later.
+Your session uses the mods that come with Ironlark. To add other mods, refer
+to [Manage mods in the launcher](/start/mods/).
 
-If your friend vanishes immediately, the reason is in *their* log, not yours — the
-host is never told it. Go to
-[Diagnose a failed join](/server/diagnose-a-failed-join/).
-</Aside>
+## Let the second player connect
 
-## Starting the game yourself
+<Steps>
 
-You can run the binary directly, but then you supply what the launcher was
-supplying: the three endpoints, and a way to sign in. Every default is `127.0.0.1`,
-so a bare invocation looks for a backend on your own machine and does not find one.
+1. At the bottom left of the launcher, below your name, select "Copy host identity".
 
-<Tabs syncKey="os">
-  <TabItem label="Windows">
+   The text of the button changes to "Copied".
 
-```powershell
-.\ironlark-game.exe -c <core server> -i <sign-in server> -s <signalling websocket> `
-  --become-host --map ironlark:badgrass
-```
+2. Send the "host identity" to the second player, for example in a text
+   message.
 
-  </TabItem>
-  <TabItem label="Linux">
+3. Wait until the second player connects (refer to
+   [Join a game](/start/join/)).
 
-```sh
-./ironlark-game -c <core server> -i <sign-in server> -s <signalling websocket> \
-  --become-host --map ironlark:badgrass
-```
+4. Look at the panel of your window again. When the second player is in the
+   session, the line that contains `E:` starts with `2`.
 
-  </TabItem>
-</Tabs>
+</Steps>
 
-A joining player passes the same endpoints with `--connect-to <user id>` instead of
-`--become-host`. Use the endpoints you were given with your access; every flag is on
-[Command line](/reference/command-line/).
+The number at the start of that line is the count of the entities that
+players control. An entity is an object in the world, for example the body
+that a player moves. For zero or one entity, the line starts with `solo`.
 
-## Choose what the session runs
+## When the session stops
 
-Once it works, you decide what is in it. That is one file, `config/server.toml`,
-beside the install:
+- When you close the launcher, Ironlark continues to operate.
+- The session operates in Ironlark on your machine. When you stop
+  Ironlark, the session stops.
 
-```toml
-[session]
-mods = ["ironlark:echo"]
-gamemode = "ironlark:freeroam"
-map = "ironlark:badgrass"
-```
+## Other tasks for a session
 
-Every id is two segments, `author:mod`. Three things worth knowing now:
-
-- **Leaving `mods` out is not the same as writing `mods = []`.** Out means nobody
-  has curated this install and everything installed runs. Empty means you chose to
-  run the baseline alone.
-- **Every player needs the mods the session runs.** A player missing one is refused,
-  and told which.
-- **If two installed mods can be the gamemode and you name none, the session refuses
-  to start** and lists them. That is deliberate — guessing which rules to run is
-  worse than stopping.
-
-Full detail: [Configuration](/server/configuration/) and
-[Enabled mods](/server/enabled-mods/).
-
-## Next
-
-- [Enabled mods](/server/enabled-mods/) — what runs, in what order, and what every player must have
-- [Connectivity](/server/connectivity/) — what happens when a direct connection fails
-- [Diagnose a failed join](/server/diagnose-a-failed-join/) — symptom to cause to fix
+- To start Ironlark without the launcher, refer to
+  [ironlark-game command line](/reference/command-line/).
+- To select the mods, the gamemode and the map of a session in a file,
+  refer to [Set mods in server.toml](/server/enabled-mods/) and
+  [server.toml keys](/server/configuration/).
+- To put mods into a folder for a session with the command-line tool,
+  refer to [ironlark-cli command line](/reference/cli/).

@@ -1,0 +1,215 @@
+---
+title: "Let players use entities"
+description: "Make an entity of a mod change when a player looks at it and pushes the key E."
+kind: how-to
+area: modding
+sidebar:
+  order: 6
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A player uses an entity when the player looks at the entity, pushes the key `E`, and the host accepts the push. Then the host (the machine that operates the session) starts the function `on_interact` in the server half of the mod that declares the archetype of the entity. The server half is the part of a mod that operates on the host. An archetype is a type of entity that a mod declares in its `mod.toml` file.
+
+Before you start, you must have:
+
+- The command-line tool `ironlark-cli` (refer to [Install ironlark-cli](/modding/cli/)).
+- The tools of Rust, with `wasm32-wasip2` (refer to [Make your first mod](/modding/first-mod/#before-you-start)).
+- A session in which you can load a mod (refer to [Make your first mod](/modding/first-mod/)).
+
+## Make a button that changes its color
+
+The mod `mirren:buttons` puts a button near each point where the engine can put the body of a player. When a player uses a button, the color of the button changes. When a player uses it again, it gets its first color again.
+
+<Steps>
+
+1. In the folder where you keep your mods, make the mod with only a server half:
+
+   ```sh
+   ironlark-cli mod create mirren:buttons --realms server
+   ```
+
+   When the tool shows `create mirren/buttons (y/n)`, push the Enter key.
+
+2. Replace the text of `mirren/buttons/mod.toml` with this text:
+
+   ```toml
+   [mod]
+   version = "0.1.0"
+
+   [[declares.state-machine]]
+   id = "power"
+   states = ["off", "on"]
+   starts-in = "off"
+   transitions = [
+     { from = ["off"], to = ["on"] },
+     { from = ["on"], to = ["off"] },
+   ]
+
+   [[declares.archetype]]
+   id = "button"
+   shape = { kind = "box", size = [0.4, 0.4, 0.4] }
+   material.color = "#808080"
+   interact = true
+   state-machines = ["power"]
+   ```
+
+   | Key | Effect |
+   |---|---|
+   | `[[declares.state-machine]]` | The state machine `power`. It starts in `off`. |
+   | `[[declares.archetype]]` | The archetype `button`, a `box` of 0.4 m. |
+   | `material.color` | The first color of each button. `GREY` in the code is the same color. |
+   | `interact = true` | A use of a button starts `on_interact` of this mod. |
+   | `state-machines` | Each button has `power`. |
+
+3. Replace the text of `mirren/buttons/server/src/lib.rs` with this code:
+
+   ```rust
+   // `Context`, `Entity`, `Player`, `Rgba`, `SpawnPoint`, `Vec3` and `map` come from the prelude.
+   use ironlark::server::prelude::*;
+
+   // The macro reads `../mod.toml` and makes `protocol::archetype::Button` and `protocol::state_machine::Power`.
+   mod protocol {
+       ironlark::declares!();
+   }
+
+   use protocol::state_machine::Power;
+
+   const GREEN: Rgba = Rgba {
+       r: 0.1,
+       g: 0.8,
+       b: 0.2,
+       a: 1.0,
+   };
+   // The color `#808080` of `material.color`.
+   const GREY: Rgba = Rgba {
+       r: 128.0 / 255.0,
+       g: 128.0 / 255.0,
+       b: 128.0 / 255.0,
+       a: 1.0,
+   };
+
+   ironlark::server::hooks!(init, on_interact);
+
+   // One button 2 m from each point where the engine can put the body of a player.
+   async fn init() {
+       for point in map::spawn_points().await {
+           let position = point.position;
+           let at = SpawnPoint {
+               position: Vec3::new(position.x + 2.0, position.y + 1.0, position.z),
+               yaw: 0.0,
+           };
+           if let Err(e) = Entity::spawn(protocol::archetype::Button, at).await {
+               log::error!("no button: {e}");
+           }
+       }
+   }
+
+   // A player used a button. The button goes to the other state and gets its color.
+   async fn on_interact(
+       _ctx: Context,
+       player: Player,
+       button: Entity,
+       _hit_point: Vec3,
+       distance: f32,
+   ) {
+       let now = match button.current_state::<Power>().await {
+           Ok(Some(now)) => now,
+           Ok(None) => return,
+           Err(e) => {
+               log::warn!("no state: {e}");
+               return;
+           }
+       };
+       let next = match now {
+           Power::Off => Power::On,
+           Power::On => Power::Off,
+       };
+       if let Err(e) = button.enter_state(next).await {
+           log::warn!("no change: {e}");
+           return;
+       }
+       let color = match next {
+           Power::On => GREEN,
+           Power::Off => GREY,
+       };
+       if let Err(e) = button.set_base_color(color).await {
+           log::warn!("no color: {e}");
+       }
+       log::info!("{player} set a button to {next:?} from {distance:.1} m");
+   }
+   ```
+
+   The host starts `on_interact` only when `ironlark::server::hooks!` names it.
+
+4. In the folder `mirren/buttons`, make the server half:
+
+   ```sh
+   ironlark-cli mod build
+   ```
+
+   The tool writes `buttons_server.wasm` in the folder of `mod.toml`.
+
+5. Load the mod in a session (refer to [Load the mod in a session](/modding/first-mod/#load-the-mod-in-a-session)).
+
+6. Go near a button and look at it until `E` shows below the `+` in the middle of the screen.
+
+7. Push `E`. The color of the button changes.
+
+</Steps>
+
+Each machine of the session gets the new state and color.
+
+## The conditions that the host examines
+
+The machine of the player sends a push of `E` to the host only when the menu is closed. It does not send a second push less than 100 ms after its last push. It sends the point from which it shows the world and the direction to the middle of the screen.
+
+The host examines these conditions in this sequence, also for the player on the host. If a condition is not correct, the host ignores the push.
+
+| Condition | Message in the log of the host |
+|---|---|
+| The player controls a body. | `use press without a body` |
+| The host accepted no push of this player in the last 100 ms. A push that found no entity also counts. | None |
+| That point is 12 m or less from the position of the body. | `use press with an implausible view-ray origin` |
+| A line from that point in that direction hits an entity with `interact = true` first, 3 m or less from the position of the body. | `use press found no interactable in reach` |
+| A mod of the session declares the archetype. | `interactable instance belongs to no enabled archetype` |
+
+The host also ignores these pushes: from a machine that is not in the session, with no direction, or on an entity with no number.
+
+Then the host writes `use press routed` and sends the use to the mod that declares the archetype, also when a different mod added the entity.
+
+- The line does not stop at the body of the player. A solid entity with a collider, the map or a different body stops it. An entity with `solid = false` and no `interact = true` does not stop it.
+- The line hits the `shape` of the archetype. With no `shape`, it hits the `model`, after the model loads.
+- The collider that the line hits moves and turns with the entity. A change of `scale` in `transform` does not change the dimensions of that collider.
+
+Each machine shows `E` with the same line test, from the point from which it shows the world, in its copy of the world. In these conditions, `E` shows but a push gives no use:
+
+- The menu is open. The machine shows `E` but sends no push.
+- The point from which the machine shows the world is more than 12 m from the body.
+- No mod of the session declares the archetype.
+- The copy of the world on the host is different, for example an entity is at a different position.
+
+## The values that the function gets
+
+```rust
+async fn on_interact(ctx: Context, player: Player, entity: Entity, hit_point: Vec3, distance: f32)
+```
+
+| Value | Meaning |
+|---|---|
+| `ctx` | `ctx.cause()` gives `Ok(Some(Cause::Player(..)))`. `ctx.raised_at` is the tick when the host sent the use. `ctx.now` is the tick when the function starts. |
+| `player` | The player who used the entity. |
+| `entity` | The entity that the player used. If the entity is not in the world when `on_interact` starts, the first read or write of it gives `ErrorKind::Gone` (code 8). |
+| `hit_point` | The point where the line hit the entity, in the world. |
+| `distance` | The distance from the position of the body to `hit_point`. A value of `1` is 1 m. |
+
+- At load, the host writes a message with `heard:` and `silent:` for the server half. `on_interact (not implemented)`: `hooks!` does not name it. `on_interact (no archetype declares interact)`: no archetype of the mod has `interact = true`.
+- Uses and touches wait for the server half in one queue of 64. When the queue is full, the host can remove a use that waits. That use does not start the function.
+
+## The body of the player after a use
+
+A use lets the mod change the body that the player controls for 128 ticks (approximately 2 seconds at 64 ticks in one second). The time starts when the host accepts the push, not when the function starts. The mod gets the time also when the function does not start. Each hook of the server half (a function that the host starts), not only `on_interact`, can change the body in this time. `player.body()` gives the body.
+
+The writes that this time lets the mod do are in the table of [Who can change entities](/modding/world/ownership/#the-acts-of-a-player-that-give-a-time).
+
+A key that a mod declares starts a function of the client half, not `on_interact` (refer to [Handle key presses](/modding/presentation/input/)).

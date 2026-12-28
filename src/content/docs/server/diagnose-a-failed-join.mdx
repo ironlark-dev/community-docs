@@ -1,131 +1,68 @@
 ---
-title: "Diagnose a failed join"
-description: "Symptom, cause and fix for a player who cannot get into your session. Everything needed is on this page."
+title: "Fix join problems"
+description: "Find the message, its cause and its correction when a player cannot connect to the session of a host."
 kind: how-to
 area: server
 sidebar:
-  order: 7
+  order: 2
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Read `logs/host.log` and `logs/client.log`, beside the install. The console shows a
-summary; the files carry the detail.
+When a player cannot connect to the session of a host, a message tells the cause. How a connection operates is on a different page (refer to [How joining works](/server/connectivity/)).
 
-<Aside type="danger" title="Read this before anything else">
-A player who is refused *also* logs that it entered the session, so "it connected"
-proves nothing on its own. What tells the two apart is whether the player is still
-there a moment later.
+## Find the cause
 
-And when a player is refused, the reason is in **their** log. The host is never told
-it.
-</Aside>
+<Steps>
 
-## The player is refused, and something is named
+1. Read the message in the launcher or in the menu of the Ironlark window.
 
-```
-this session runs content this install does not have: acme:doors@0.3.1. Install it to join
-```
+2. If no message shows, open the log files. These are the folders when the launcher starts Ironlark:
 
-**Cause:** your session runs a mod, at a version, that the player does not have. The
-list names everything missing at once, and a mod they hold at the wrong version says
-so: `acme:doors@0.3.1 (installed here at 0.3.0)`.
+   <Tabs syncKey="os">
+   <TabItem label="Windows">
+   The player opens `C:\Users\<name>\.ironlark\logs\client.log`. The host opens `C:\Users\<name>\.ironlark\logs\host.log`. Ironlark shows no lines in a command window.
+   </TabItem>
+   <TabItem label="Linux">
+   The player opens `~/.ironlark/logs/client.log`. The host opens `~/.ironlark/logs/host.log`.
+   </TabItem>
+   </Tabs>
 
-**Fix:** they install what is named, at that version, and rejoin. There is no
-partial join on purpose — the parts they lack would silently be missing from the
-world around them, which is worse than being turned away. See
-[Enabled mods](/server/enabled-mods/) for why the set is the host's to decide.
+   For a different folder, refer to [Problems with a mod](/modding/troubleshooting/#where-to-find-the-messages).
 
-## The player joins and sees a black screen
+3. Find the message in the table of messages, and do the correction.
 
-**Cause:** almost always the map. The host is on a map that player does not have, so
-their world never loads. Their log says which:
+4. Connect again. A panel shows at the top left of the Ironlark window. Its first line starts with `Ironlark - CLIENT`.
 
-```
-this session is on the map acme:citadel, which is not installed here
-```
+</Steps>
 
-**Fix:** give them the mod carrying that map. Note this reproduces reliably only on
-the first join into a fresh process, so a second attempt "working" does not mean it
-is fixed.
+## The messages
 
-## A mod does not run, and the session is otherwise fine
+The rows are in the sequence of a connection. A message with no position is in the Ironlark window. `<...>` is a part that changes.
 
-**Cause:** its code never entered the session, and by far the most common reason is
-that **the component was never built**. The manifest resolves, the mod is enabled,
-the gamemode is even designated — and the session then runs without a line of the
-code the author is sitting in front of. The host log names it and prints the exact
-command that fixes it:
+| Message | Cause | Correction | Who |
+|---|---|---|---|
+| Launcher: `Paste the host identity to join.` | The field **HOST** is empty. | Paste the "host identity". | Player |
+| Launcher: `This is not a host identity. The host gets it with Copy host identity.` | The text is not the ID of an account. | Get the "host identity" again, and paste all of it. | Player |
+| Launcher: `Your sign-in ended. Sign in again.` | The platform does not accept the sign-in of the launcher. | Sign in again. | The two |
+| The window closes. Log: `the session this process was started with is no longer valid; launch the game from the launcher again to get a fresh one` or `authentication failed: <reason>` | The machine cannot sign in to the platform. | Start Ironlark from the launcher again. On a command line, correct `--email` and `--password`. | The two |
+| `the session ended`. Log: `Centrifugo connection failed: <reason>` | The player has no connection to the platform for requests and replies. | Let TCP port 443 go out through the router of the player. | Player |
+| `Establishing connection...` does not stop. `client.log` has no line `Connected to Centrifugo`. | The platform closed the connection of the player for requests and replies before it accepted that connection. Then this Ironlark window cannot start a different session. | Close the Ironlark window. Start Ironlark from the launcher again. | Player |
+| `the session ended`. Log: `Centrifugo disconnected` | The connection of the player to the platform for requests and replies stopped. | Let TCP port 443 go out through the router of the player. Then connect again. | Player |
+| `the session ended`. Log: `signaling connection failed; the host cannot be joined` or `Centrifugo disconnected; the host can no longer be joined` | The host has no connection to the platform for requests and replies. | Let TCP port 443 go out through the router of the host. Then start the session again. | Host |
+| Log: `falling back to public STUN; a peer that needs a relay will not connect` | The machine got no relay password from the platform. The text after `reason=` gives the cause. | If this text contains `could not reach the core server`, let TCP port 443 go out through the router. Then start Ironlark again. | The two |
+| `no usable ICE configuration`. Log: `ICE configuration failed, connection refused: <reason>` | Ironlark started with `--ice-transport-policy relay`, and the platform gave no relay password. | Start Ironlark again without `--ice-transport-policy relay`. | The two |
+| `Establishing connection...` does not stop. `client.log` has `Offer sent, waiting for answer...` and no line `WebRTC connection established` after it. `host.log` has no line `offer received`. | No session of a host has this "host identity". The host has no session, the value is incorrect, or the value is the "host identity" of the player. Ironlark waits with no time limit. | Close the Ironlark window. Make sure with the host that the session operates. Paste the "host identity" of the host again, and connect again. | The two |
+| The same, and `host.log` has `refusing an offer: this account is already in the session` | The host keeps a different connection of this account. Usually the player left the session with **Leave session** and connects again from the same Ironlark window. The host keeps the connection of that window until the window closes. A different Ironlark window of the player also gives this. | Player: close each Ironlark window, wait approximately 5 seconds, and start Ironlark again. Host: or start the session again. | The two |
+| The same, and `host.log` has `refusing an offer: too many handshakes already in flight` | 16 machines connect to the host at the same time. | Close the Ironlark window. After 30 seconds, connect again. | Player |
+| `the session ended`, approximately 30 seconds after the reply of the host. `host.log` has `handshake timed out; dropping the joiner`. | The two machines found no path, also with a relay. | Let UDP go out through the router of each machine. | The two |
+| `this server speaks protocol <X>, you speak <Y>. Update whichever of the two is older` or `this server speaks protocol <X> and could not read your first message. Update whichever of the two builds is older` | The two machines have different versions of Ironlark. | Start Ironlark from the launcher on each machine. Then the two machines have the same version. | The two |
+| `this session runs content this install does not have: <list>. Install it to join` | A mod of the list is not on the machine of the player. A mod with `(installed here at <version>)` has a different version there. | Player: connect with **Join host** in the launcher. The launcher gets the mods of the host only if the folder of Ironlark has `baseline-mods.toml` (refer to [Join a game](/start/join/#the-mods-of-the-session)). Host: remove the mod from the session (refer to [Set mods in server.toml](/server/enabled-mods/)). | The two |
+| `this session is on the map <id>, which is not installed here` | The mod of the map is not on the machine of the player. | Install the mod of the map on that machine. | Player |
+| `Map '<id>' failed to load` | The map file in the mod of the map does not load on that machine. | Install the mod of the map again on that machine. | The two |
+| `Map '<id>' has a collision mesh <node> that cannot be built: <why>` | A part of the map file that stops movement has no surface, or Ironlark cannot find the data of that part. | Install a version of the mod of the map with a correct map file. | The two |
+| `Connection lost` or `the session ended`, after the player was in the session | The host closed Ironlark, or the connection stopped. | Make sure that the session of the host operates. | The two |
 
-```
-mod acme:doors has a server realm that is not built: no component at /home/alice/.ironlark/assets/workshop/acme/doors/doors_server.wasm. Build it with: cargo build --release --target wasm32-wasip2 --manifest-path /home/alice/.ironlark/assets/workshop/acme/doors/Cargo.toml
-```
+## When the mods are different
 
-**Fix:** run that command. It is printed for whichever half is missing — a mod with
-no client or server source at all is not this case, and is noted at INFO rather than
-as an error.
-
-A mod that was built but failed to load also takes itself out of the session and
-nothing else with it — joins, spawning and the tick all carry on, so the only
-symptom is the one mod's absence. Find it near session start:
-
-```
-grep 'is out for this session' logs/host.log
-```
-
-The line names the mod, the half and the reason:
-
-```
-server-mod acme:doors is out for this session: <the reason>
-```
-
-A mod that loaded and then failed while running is different: it is retired and
-given a fresh instance, and only after failing repeatedly — or after growing past
-the [memory ceiling](/server/configuration/#limits), which a fresh instance would
-hit again — is it quarantined for the rest of the session. The log says which
-happened, as `was retired`, `reloading`, or `quarantined for the session`.
-
-## The session refuses to start and names two gamemodes
-
-```
-several installed mods fill the gamemode role and none was selected; name one of these in [session] gamemode: acme:deathmatch, ironlark:freeroam
-```
-
-**Cause:** two installed mods can hold the gamemode role and nothing chose one. The
-host will not guess which rules you meant.
-
-**Fix:** working as intended — name one. Either `--gamemode <id>` for this run, or
-`[session] gamemode` in `config/server.toml` to settle it. See
-[Configuration](/server/configuration/).
-
-## The player is present, then gone a moment later
-
-**Cause:** one of the refusals above. The host log will not tell you which.
-
-**Fix:** get their `logs/client.log`. The reason is the first error in it after the
-join attempt.
-
-## Nothing connects at all, for anyone
-
-**Cause:** connection setup, not content. Both peers must be able to reach the
-signalling and core servers, and both must be on the same game version.
-
-**Fix:** confirm both players can log in at all — a failure to authenticate looks
-like a failure to connect. There is no port to forward, so do not go looking for
-one; see [Connectivity](/server/connectivity/) for what actually carries the
-traffic.
-
-If it worked yesterday and does not today, check you are on a current build before
-debugging anything: the servers a build talks to are compiled into it, so a moved
-domain breaks an older build in exactly this way. See
-[when it breaks](/start/install/#when-it-breaks).
-
-## One player cannot connect, and everyone else can
-
-**Cause:** their network, most likely. When no direct path exists, traffic goes
-through a relay, and some networks cannot reach the one we hand out. Relay traffic
-is UDP, so a network that blocks it has no fallback.
-
-**Fix:** this is not something you can configure from your side. Send us their
-`logs/client.log` in [Discord](https://discord.gg/jAQU93uMy4) — we can put them on a
-different relay.
+The machine of the player goes into the session, and then disconnects. For that player, `host.log` has the line `player admitted`, and no line about the refusal. The host sees the body of that player, and the body does not move. The body stays until the player closes the Ironlark window, and approximately 5 seconds after that. Thus the player closes the Ironlark window after the message.

@@ -1,0 +1,231 @@
+---
+title: "Publish automatically"
+description: "Make a token for your author with the command-line tool, and give it to a pipeline that publishes your mod."
+kind: how-to
+area: modding
+sidebar:
+  order: 5
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+A pipeline is a sequence of steps that a server does automatically, with no
+person, for example in GitHub Actions or GitLab CI. No person can type a
+password there. Thus the pipeline uses a token: a text that the platform (the
+Ironlark servers that keep the accounts, the releases of Ironlark and the mods
+of authors) makes for your author. Your
+author is the name (the handle) that your mods have on the platform, for
+example `mirren` in `mirren:door`.
+
+## Before you start
+
+Make sure that you can publish a mod from your machine with the
+command-line tool `ironlark-cli` (refer to [Install ironlark-cli](/modding/cli/)). You must sign in with
+the tool, and your account must have an author handle (refer to
+[Sign in to publish](/modding/publish/account/) and
+[Get an author handle](/modding/publish/#get-an-author-handle)).
+
+The example on this page is for GitHub Actions. The mod has the name `door`,
+and its `mod.toml` is in the primary folder of the repository.
+
+## Publish a mod from GitHub Actions
+
+<Steps>
+
+1. On your machine, make a token. The label is the name of the token: 1 to 40
+   of the letters `a` to `z`, numbers and `-`.
+
+   ```sh
+   ironlark-cli token create --label ci
+   ```
+
+   The tool writes only the token on standard output, in this form:
+
+   ```text
+   ilk_author_<handle>_<64 hex digits>
+   ```
+
+   On standard error, it writes a line in this form:
+
+   ```text
+   token ci ends <time>; it is shown once, so keep it now
+   ```
+
+2. Keep a copy of the token. The platform cannot show it again.
+
+3. Add a repository secret with the name `IRONLARK_AUTHOR_TOKEN` and the token
+   as its value (refer to GitHub's page
+   [Using secrets in GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)).
+   A secret is a value that GitHub does not show and gives to the pipeline.
+
+4. Add the file `.github/workflows/publish.yml` to the repository:
+
+   ```yaml
+   name: Publish
+   on:
+     push:
+       tags: ['v*']
+   jobs:
+     publish:
+       runs-on: ubuntu-24.04
+       steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+           with:
+             path: door # the name of the mod
+         - name: Install ironlark-cli
+           env:
+             GH_TOKEN: ${{ github.token }}
+           run: |
+             gh release download --repo ironlark-dev/ironlark-cli --pattern 'ironlark-cli_*_amd64.deb'
+             sudo apt install -y ./ironlark-cli_*_amd64.deb
+         - name: Build the mod
+           working-directory: door # the name of the mod
+           run: |
+             rustup target add wasm32-wasip2
+             ironlark-cli mod build
+         - name: Publish the mod
+           working-directory: door # the name of the mod
+           env:
+             IRONLARK_AUTHOR_TOKEN: ${{ secrets.IRONLARK_AUTHOR_TOKEN }}
+           run: ironlark-cli mod publish
+   ```
+
+5. In the three lines with the comment `# the name of the mod`, replace
+   `door` with the name of your mod.
+
+   The tool gets the name of the mod from the name of its folder. Without
+   `path`, GitHub puts the files in a folder with the name of the repository.
+
+6. Set `version` in the `[mod]` table of `mod.toml` to a version that the
+   platform does not have, for example `0.2.0`. Commit the change and push it.
+
+7. Push a tag that starts with `v`. The tool does not read the tag: the
+   version comes from `mod.toml`.
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+8. On GitHub, look at the result of `Publish` for the tag. The step
+   `Publish the mod` waits until the platform completes the check of the
+   files. Then it shows a last line in this form:
+
+   ```text
+   accepted <handle>:door@0.2.0
+   ```
+
+</Steps>
+
+A different pipeline system must have the same items. It must install
+`ironlark-cli`, and do `rustup target add wasm32-wasip2`. It must put the
+files in a folder with the name of the mod. It must set `IRONLARK_AUTHOR_TOKEN`
+from a secret. Then it must do `ironlark-cli mod build` and
+`ironlark-cli mod publish` in that folder.
+
+## The result of the publish step
+
+The last line of `mod publish` on standard output and its exit code tell the
+result. An exit code that is not 0 stops the pipeline with an error.
+
+| Exit code | Last line | Result |
+|---|---|---|
+| 0 | `accepted <mod_id>@<version>` | The platform has the version. |
+| 1 | `refused <mod_id>@<version>` | The platform or the tool did not accept the version. Standard error gives the cause. |
+| 2 | `unfinished <mod_id>@<version>` | The tool did not complete. Standard error gives the cause. |
+| 3 | `retry <mod_id>@<version>` or `unfinished <mod_id>@<version>` | Start the pipeline again after some time. |
+
+For exit code 1, look at the cause on standard error:
+
+- If the cause is `was not checked in time; publish again`, the platform did
+  not examine the upload in its time limit, and it did not keep the version.
+  Start the same pipeline again with no change.
+- For a different cause, correct it, commit the change, and push a new tag.
+
+When the platform does not accept the token at the start, the tool writes no
+line on standard output, and the exit code is 1. For all the results, refer to
+[`mod publish`](/reference/cli/#mod-publish).
+
+## How the tool reads the token
+
+- The tool reads the token only from the environment variable
+  `IRONLARK_AUTHOR_TOKEN`. No option of the command line gives a token.
+- When `IRONLARK_AUTHOR_TOKEN` has a value, `mod publish` sends the token, also
+  when the tool has a sign-in on the machine.
+- The tool examines the value before it sends a request. It does not accept a
+  value that is not in the form of a token.
+- A secret with a different name, or no secret, gives an empty value. The tool
+  then writes a message in this form:
+
+  ```text
+  error: this is not an author token: it does not start with `ilk_author_`
+    at IRONLARK_AUTHOR_TOKEN
+  ```
+
+- A space or a line end at the end of the value also makes the value
+  incorrect:
+
+  ```text
+  error: this is not an author token: its secret is not 64 lowercase hex digits
+    at IRONLARK_AUTHOR_TOKEN
+  ```
+
+- The platform publishes the mod as `<handle>:door`, with the handle of the
+  author of the token. The name of the mod is the name of the folder that
+  contains `mod.toml`. The version is `version` in the `[mod]` table.
+
+## Rules for a token
+
+- A token can publish a mod, stop an upload, get mods and show its author
+  (`mod publish`, `upload cancel`, `mod files`, `mod fetch`, `account show`).
+- A token cannot make or remove tokens, get a handle, or do `mod offer` and
+  `mod stop-offering`. For these commands, sign in with your account.
+- The platform does not keep the token. It keeps only a value that it
+  calculates from the token, and the last four letters or numbers of the token.
+  If you do not have the token, remove it and make a new token.
+- Each token has an end time. The platform sets it when it makes the token.
+  After that time, the platform does not accept the token.
+- The platform sets a maximum number of tokens for each author. It counts
+  only the tokens that it accepts. At the maximum, remove a token before you
+  make a new token.
+- The platform sets a maximum number of requests for each account in 60 min.
+  Each request with a token counts for the account that has the author.
+
+For all the commands of tokens, refer to
+[ironlark-cli command line](/reference/cli/#token-create).
+
+You can also make and remove tokens on the site of the platform. Sign in at
+`https://ironlark.net`, then open `https://ironlark.net/workshop/creator`. To
+make a token, type a label and select "New token". To remove a token, select
+"End", then "End token".
+
+## When you remove the token of a pipeline
+
+To remove a token, give its label:
+
+```sh
+ironlark-cli token delete ci
+```
+
+The tool writes `token ci deleted`. After that, the platform does not accept a
+request with the token. The next `mod publish` in the pipeline writes a
+message in this form, and the exit code is 1:
+
+```text
+error: the token in IRONLARK_AUTHOR_TOKEN was ended; make a new token with `ironlark-cli token create`
+  token `ci` of author `<handle>` has ended
+```
+
+After the end time of a token, the first line is different:
+
+```text
+error: the token in IRONLARK_AUTHOR_TOKEN is past its end; make a new token with `ironlark-cli token create`
+```
+
+The platform also does not accept each upload of that token that did not
+complete its check.
+
+<Aside type="caution" title="Repair the pipeline">
+Make a new token with `ironlark-cli token create`. Put the new token in the
+secret `IRONLARK_AUTHOR_TOKEN`.
+</Aside>

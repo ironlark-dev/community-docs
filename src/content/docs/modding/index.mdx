@@ -1,140 +1,48 @@
 ---
-title: "Modding"
-description: "What a mod is, how its two halves run, and the map of every page about making one."
+title: "For mod authors"
+description: "Find the page for each task when you make a mod."
 kind: explanation
 area: modding
 sidebar:
-  order: 1
-  label: "What a mod is"
+  order: 3
+  label: "Overview"
 ---
 
-Everything a session runs beyond the bare engine is a mod: the gamemode, the map,
-every prop, every sound. This page is the mental model the rest of the area
-assumes. If you want to build something right now, start with
-[your first mod](/modding/first-mod/) and come back when a word needs defining.
+This section is for a person who makes a mod. A mod is a folder with a `mod.toml` file and the files that Ironlark loads into a session (refer to [Make your first mod](/modding/first-mod/)). Start with [Install ironlark-cli](/modding/cli/), then [Make your first mod](/modding/first-mod/).
 
-## The mod is the one unit
-
-A mod is one directory: `workshop/<author>/<mod>/`, marked by a `mod.toml`
-inside it. That one unit is:
-
-- **the unit of identity** — its id is `author:mod`, read off the install path,
-  and every name it publishes lives under that id. See
-  [Identity](/modding/mod/identity/).
-- **the unit of versioning** — the manifest states one semantic version, and
-  that is what other mods' requirements are matched against.
-- **the unit of enabling** — a session runs a set of mods; the server decides
-  the set and every joiner runs exactly it. See
-  [Choosing mods](/server/enabled-mods/).
-- **the unit of dependency** — a mod states what it needs in its manifest, and
-  enabling it enables its needs. See
-  [Dependencies](/modding/mod/dependencies/).
-
-There is no second container above or below it. A map is a mod filling a role, a
-suite of mods is dependencies between mods, and a mod with no code at all — a
-map, a model pack — is a mod like any other.
-
-## Up to two halves
-
-A mod ships one or two WebAssembly components, and they run in different places
-with different powers:
-
-- **The server half** runs once per session, on the machine hosting it, and
-  holds authority: it spawns entities, moves them, decides scores and rules.
-- **The client half** runs on every player's machine and owns what that player
-  sees and does: the overlay, local sounds, reacting to a key.
-
-Most mods ship only a server half. Each half is one trait implementation —
-`ServerMod` or `ClientMod` — compiled to a component installed beside the
-manifest as `<mod>_server.wasm` and `<mod>_client.wasm`. Every hook has an empty
-default body, so a half writes only the hooks it answers:
-
-```rust
-// From the ironlark crate: ServerMod, Context and Player.
-use ironlark::server::prelude::*;
-
-struct Door;
-
-impl ServerMod for Door {
-    async fn on_join(_ctx: Context, player: Player) {
-        log::info!("{player} arrived");
-    }
-}
-
-// The last line of a server half's src/lib.rs.
-ironlark::export_server!(Door);
-```
-
-That is a whole server half. The shipped toolchain is the Rust SDK:
-
-```toml
-[dependencies]
-ironlark = "0.2"
-```
-
-Rust is the shipped path, not the required one — the contract is
-language-neutral, and [Choosing a language](/modding/languages/) says exactly
-what else passes today.
-
-## The host and the contract
-
-The engine is the **host**. It loads the components, calls their hooks, and
-serves every capability a mod has as an import: logging, spawning, raising
-signals, playing sounds. What a realm may do is exactly its import set — a
-client half cannot spawn an entity because the spawning interface is not among
-its imports. [Realms and the session lifecycle](/modding/lifecycle/) lays out
-both sets, and [the reference](/reference/) documents every function.
-
-What mods say to each other and across the network is declared in a schema
-beside the manifest — `protocol.proto`, protobuf messages carrying the
-declaration as options on the payload type itself. See
-[The protocol schema](/modding/mod/protocol-schema/).
-
-What the host refuses, drops or caps is deliberate and documented:
-[Limits and pacing](/modding/limits/).
-
-## The map of this area
-
-Doing:
-
-- [Your first mod](/modding/first-mod/) — build, install and see one run
-- [The command-line tool](/start/cli/) — create, build and check a mod; the
-  [ironlark-cli reference](/reference/cli/) lists every command
-- [Realms and the session lifecycle](/modding/lifecycle/) — where code runs,
-  when it loads, when it is torn down
-- [Choosing a language](/modding/languages/) — the gate, and what passes it
-- [Limits and pacing](/modding/limits/) — the real numbers
-- [Troubleshooting](/modding/troubleshooting/) — it loads but misbehaves
-
-The unit on disk — [The mod directory](/modding/mod/):
-
-- [Identity](/modding/mod/identity/) — `author:mod`, granted by the install path
-- [The manifest](/modding/mod/manifest/) — every key `mod.toml` may carry
-- [Declarations](/modding/mod/declarations/) — the six kinds of name a mod publishes
-- [The protocol schema](/modding/mod/protocol-schema/) — signals and requests, on the payload types
-- [Archetypes](/modding/mod/archetypes/) — publishing something that can exist in the world
-- [Dependencies](/modding/mod/dependencies/) — needs, version ranges and load order
-
-The world, from the server half:
-
-- [Entities and control](/modding/world/entities/),
-  [Ownership](/modding/world/ownership/),
-  [Components](/modding/world/components/)
-- [Interaction](/modding/world/interaction/),
-  [Contact](/modding/world/contact/),
-  [Spatial queries](/modding/world/spatial/)
-
-Talking:
-
-- [Signals](/modding/messaging/signals/) — announcements, to whoever subscribed
-- [Requests](/modding/messaging/requests/) — a client half asks, the server half answers
-
-Reaching the player:
-
-- [Sound](/modding/presentation/sound/),
-  [The overlay](/modding/presentation/overlay/),
-  [Body decoration](/modding/presentation/body-decoration/),
-  [Input](/modding/presentation/input/)
-
-Worlds themselves: [Maps](/modding/maps/). What does not exist yet:
-[The boundary](/boundary/). One page per word: [the glossary](/glossary/).
+- [Programming languages for mods](/modding/languages/) — Which language has an SDK and a tool for a mod, and the contents that the file of a half must have.
+- [Install ironlark-cli](/modding/cli/) — Install `ironlark-cli` on Windows, Linux or macOS and make sure that it starts.
+- [Make your first mod](/modding/first-mod/) — Make a mod in Rust that writes a line to the session log when a player comes into the session.
+- [Test your mod code](/modding/testing/) — Write a Rust test that starts a hook of a mod on your machine and examines its result.
+- [When mod code runs](/modding/lifecycle/) — When the engine starts each hook of a mod, in which sequence, and when it stops the code of the mod.
+- [What a gamemode does](/modding/gamemodes/) — How a mod becomes the gamemode of a session, and which functions only the gamemode can use.
+- [Mod limits](/modding/limits/) — Each limit that the engine applies to a mod, and the result for the mod at the limit.
+- [Problems with a mod](/modding/troubleshooting/) — Find the cause and the correction for a message or a symptom of a mod.
+- [Mod files](/modding/mod/) — Find the page about each file in the folder of a mod.
+  - [Mod ID and names](/modding/mod/identity/) — The rules for the ID of a mod and for the full names of its declared items, with the messages for an incorrect name.
+  - [mod.toml keys](/modding/mod/manifest/) — Each key of `mod.toml` with its type and its effect.
+  - [Depend on another mod](/modding/mod/dependencies/) — Write in `mod.toml` each mod that is necessary for your mod, and a session then loads it before your mod.
+  - [protocol.proto format](/modding/mod/protocol-schema/) — The lines of `protocol.proto` that declare signals and requests, each option and value, the names, and the errors.
+  - [map.toml keys](/modding/mod/map-toml/) — Each key of `map.toml` with its type and its effect.
+  - [mod.toml names in Rust](/modding/mod/declarations/) — The Rust names that the macro `ironlark::declares!` makes from the declarations of a mod, and the errors that stop the macro.
+- [Entities](/modding/world/) — Find the page about the entities of a mod and about how its server half changes them.
+  - [Declare an entity type](/modding/world/archetypes/) — Declare in `mod.toml` the types of entity that the code of a mod adds to the world.
+  - [Add and remove entities](/modding/world/entities/) — The server half of a mod adds, finds and removes entities, and the gamemode gives a player the control of an entity.
+  - [Who can change entities](/modding/world/ownership/) — Which mod can change, remove or control an entity, and which refusal a mod gets.
+  - [Change entity components](/modding/world/components/) — Change a component of an entity in the server half of a mod, for all machines of the session.
+  - [Make an entity walk](/modding/world/walking-bodies/) — An archetype declares keys that let the engine move its instance on the ground for a player and show an animation for each state.
+  - [Let players use entities](/modding/world/interaction/) — Make an entity of a mod change when a player looks at it and pushes the key E.
+  - [React when entities touch](/modding/world/contact/) — Know in the server half of a mod when an item of the world touches an entity of the mod.
+  - [Find ground and entities](/modding/world/spatial/) — Find the ground below a point and the entities near a point from the server half of a mod.
+- [Signals and requests](/modding/messaging/) — Select the page about a signal or the page about a request.
+  - [Send and get signals](/modding/messaging/signals/) — How the code of a mod sends a signal to other code, and how that code gets the signal.
+  - [Send requests to server code](/modding/messaging/requests/) — How the client half of a mod sends a request to the server half of a mod and gets the reply.
+- [Screen, sound and keyboard](/modding/presentation/) — Find the page about each method that a mod uses to contact a player.
+  - [Play a sound](/modding/presentation/sound/) — Make a mod that plays a sound file of the mod when a player comes into the session.
+  - [Show text on screen](/modding/presentation/overlay/) — Make a mod that shows the number of players in the session on the screen of each player.
+  - [Show text above players](/modding/presentation/body-decoration/) — Make a mod that shows the name of each player above the body of that player.
+  - [Handle key presses](/modding/presentation/input/) — Steps that make a key start a function of a mod, the value for each push of the key, and the errors.
+- [Make a map](/modding/maps/) — Make a map mod from a map file and `map.toml`, and start a session on it.
+- [Publish a mod](/modding/publish/) — Send a mod to the platform with the command-line tool and read the result.
+  - [Sign in to publish](/modding/publish/account/) — Start `ironlark-cli account signin` to let the commands of the tool act for your account.
+  - [Publish automatically](/modding/publish/pipeline/) — Make a token for your author with the command-line tool, and give it to a pipeline that publishes your mod.

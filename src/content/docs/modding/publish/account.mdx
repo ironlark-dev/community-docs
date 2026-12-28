@@ -1,0 +1,151 @@
+---
+title: "Sign in to publish"
+description: "Start `ironlark-cli account signin` to let the commands of the tool act for your account."
+kind: how-to
+area: modding
+sidebar:
+  order: 3
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+The command-line tool `ironlark-cli` acts for your account with a session. The
+command `ironlark-cli account signin` gets a session with the `Email` and the
+`Password` of your account, and keeps the session on this machine.
+
+A sign-in on the site at `https://ironlark.net/signin` does not sign in the
+tool. The tool keeps a different session.
+
+Before you start, you must have:
+
+- The tool on this machine (refer to
+  [Install ironlark-cli](/modding/cli/)).
+- An Ironlark account, with its `Email` and `Password`. To get one, send a
+  request in [Discord](https://discord.gg/jAQU93uMy4).
+
+## Sign in
+
+<Steps>
+
+1. In a command window, start the sign-in:
+
+   ```sh
+   ironlark-cli account signin
+   ```
+
+   The tool shows the address of the "identity service". The "identity service"
+   is the part of the platform that examines the `Email` and the `Password`. The
+   tool sends the values that you type only to this address:
+
+   ```text
+     signing in at https://auth.dev.ironlark.ywa.red
+   ```
+
+2. Type the values for `Email` and `Password` of your account. The tool does
+   not show the password.
+
+   When the "identity service" accepts the values, the tool shows this line:
+
+   ```text
+   signed in to https://api.dev.ironlark.ywa.red
+   ```
+
+3. Make sure that the tool uses the correct account:
+
+   ```sh
+   ironlark-cli account show
+   ```
+
+   The first line shows your account, in this form:
+
+   ```text
+   account  Mirren <mirren@example.invalid>
+   ```
+
+   If you set `IRONLARK_AUTHOR_TOKEN` (refer to
+   [Publish automatically](/modding/publish/pipeline/)), the first line shows
+   the author of `IRONLARK_AUTHOR_TOKEN` and not your account.
+
+</Steps>
+
+## Where the tool keeps the session
+
+The tool keeps the session in the file `signin.toml`, in the configuration
+folder of the tool.
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+
+`%APPDATA%\ironlark\signin.toml`
+
+  </TabItem>
+  <TabItem label="Linux">
+
+`~/.config/ironlark/signin.toml`, or `$XDG_CONFIG_HOME/ironlark/signin.toml`
+when you set `XDG_CONFIG_HOME` to a path that starts with `/`.
+
+  </TabItem>
+  <TabItem label="macOS">
+
+`~/Library/Application Support/ironlark/signin.toml`
+
+  </TabItem>
+</Tabs>
+
+On Linux and macOS, the tool makes the file with mode `600`: only you can read
+and write it. If other persons have a permission on the file, each command that
+reads it gives an error message (refer to [Error messages](#error-messages)).
+On Windows, the tool does not change or examine the permissions of the file.
+
+A person with a copy of the session can act for your account until the session
+stops. Do not give the file to a different person.
+
+## When a session stops
+
+The platform stops a session not more than 60 days after the sign-in. The
+commands of the tool do not make a session longer.
+
+When you sign in again, the tool replaces the session in `signin.toml`. Then it
+tries to stop the session that it replaced. If it cannot, the sign-in is
+completed, and the tool shows a message (refer to
+[Error messages](#error-messages)).
+
+## Sign out
+
+```sh
+ironlark-cli account signout
+```
+
+```text
+signed out of https://api.dev.ironlark.ywa.red
+```
+
+The tool stops the session at the "identity service". Then it removes the
+session from `signin.toml`. When the file holds no session, the tool removes
+the file.
+
+## Error messages
+
+The last column gives the exit code of the command after each message. A
+message with the exit code 3 has a last line `a retry may succeed`.
+
+| Message | Cause | Correction | Exit code |
+|---|---|---|---|
+| `error: signing in asks for a password at a terminal; a pipeline sets IRONLARK_AUTHOR_TOKEN instead` | The input or the error output of the tool is not a command window, or you used the option `--no-input`. | Start the command in a command window, without `--no-input`. With no command window, refer to [Publish automatically](/modding/publish/pipeline/). | 1 |
+| `error: the email or the password is wrong` | The "identity service" does not accept these values. | Start `ironlark-cli account signin` again. | 1 |
+| `error: the identity service refused the sign-in: <reason>`, or `error: the identity service refused the sign-in with status <number>` | The "identity service" did not accept the sign-in, for the cause in the message. | Correct the cause. Then start `ironlark-cli account signin` again. | 1 |
+| `error: reach the platform at https://api.dev.ironlark.ywa.red: <cause>` | The tool cannot connect to the platform. | Make sure that this machine can connect to the address in the message. Then start the command again. | 3 |
+| `error: reach the identity service at https://auth.dev.ironlark.ywa.red: <cause>` | The tool cannot connect to the "identity service". | Make sure that this machine can connect to the address in the message. Then start the command again. | 3 |
+| `error: the platform at https://api.dev.ironlark.ywa.red is limiting requests`, or `error: the platform at https://api.dev.ironlark.ywa.red failed with status <number>` | The platform did not do the request. | Wait, then start the command again. | 3 |
+| `error: the identity service at https://auth.dev.ironlark.ywa.red is limiting requests`, or `error: the identity service at https://auth.dev.ironlark.ywa.red failed while signing in with status <number>` | The "identity service" did not do the request. | Wait, then start the command again. | 3 |
+| `error: the identity service at https://auth.dev.ironlark.ywa.red answered signing in with status <number>` | The "identity service" gave a reply that the tool does not know. | Start the command again. | 2 |
+| `error: the platform at https://api.dev.ironlark.ywa.red names <address> for signing in, which is not usable: <reason>` | The platform gave a sign-in address that the tool cannot use. | Start the command again. | 1 |
+| `the session this sign-in replaced may still be live at the identity service: <cause>` | The sign-in is completed, but the tool cannot stop the session that it replaced. | Not necessary. | 0 |
+| ``error: not signed in to https://api.dev.ironlark.ywa.red; sign in with `ironlark-cli account signin` `` | A command that acts for your account found no session in `signin.toml`, and you did not set `IRONLARK_AUTHOR_TOKEN`. | Do the steps in [Sign in](#sign-in). | 1 |
+| ``error: IRONLARK_AUTHOR_TOKEN acts for an author but cannot manage authors or tokens; sign in to https://api.dev.ironlark.ywa.red with `ironlark-cli account signin` `` | You set `IRONLARK_AUTHOR_TOKEN`, the tool has no session, and the command is an `ironlark-cli author` or an `ironlark-cli token` command. | Do the steps in [Sign in](#sign-in). | 1 |
+| ``error: `<command>` needs a signed-in account; a token may only publish and fetch; sign in with `ironlark-cli account signin` `` | You set `IRONLARK_AUTHOR_TOKEN`, the tool has no session, and the command operates only with a session. | Do the steps in [Sign in](#sign-in). | 1 |
+| ``error: your session ended; sign in again with `ironlark-cli account signin` `` | The platform does not accept the session in `signin.toml` (refer to [When a session stops](#when-a-session-stops)). A second line gives the words of the platform. | Do the steps in [Sign in](#sign-in). | 1 |
+| `error: not signed in to https://api.dev.ironlark.ywa.red` | `ironlark-cli account signout` found no session in `signin.toml`. | Not necessary. | 1 |
+| ``error: other users can open the sign-in file; make it yours alone with `chmod 600 /home/mirren/.config/ironlark/signin.toml` `` | On Linux or macOS, other persons have a permission on `signin.toml`. | Start the `chmod` command that the message gives. | 1 |
+| `error: the sign-in file is not usable: <cause>` | The text in `signin.toml` is not in the form that the tool writes. The last line of the message gives the path of the file. | Remove the file. Then do the steps in [Sign in](#sign-in). | 1 |
+| ``the session was not ended, so it stays on this machine; run `ironlark-cli account signout` again`` | `ironlark-cli account signout` did not get a reply that the session stopped. The session stays in `signin.toml`. The message contains this text. | Start `ironlark-cli account signout` again. | 3 |

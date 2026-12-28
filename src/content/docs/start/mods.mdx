@@ -1,0 +1,188 @@
+---
+title: "Manage mods in the launcher"
+description: "The Mods screen of the launcher gets the mods of other authors and sets the mods that your session has."
+kind: how-to
+area: start
+state: not-built
+sidebar:
+  order: 4
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+The launcher is the program that installs Ironlark and starts it. Its `Mods`
+screen gets mods from the Ironlark platform: the Ironlark servers that keep the
+accounts, the releases of Ironlark and the mods of authors. A mod is a package
+of content and code that changes a session. A session is the world that one
+host operates, with the machines that connect to it.
+
+<Aside type="caution">
+Look at the `Mods` screen first. If it shows
+`This game version does not let you add mods. Update the game.` and no panel
+`Always on`, the launcher does not add mods. A session that you host then has
+only the mods that come with Ironlark. A newer version of Ironlark changes this only if that version has the panel `Always on`. The steps on this page
+are for a version with the panel `Always on` on its `Mods` screen.
+</Aside>
+
+The panel `Always on` shows the mods that each session has. You add a mod by its ID, in the form `author:name`, for example
+`mirren:lantern`. The launcher has no list of mods. To find the ID of a
+mod, sign in on `https://ironlark.net` and open `Workshop`.
+
+## Add a mod
+
+<Steps>
+
+1. Sign in to the launcher (refer to [Install Ironlark](/start/install/)).
+
+2. In the left column, select `Mods`.
+
+3. In the field `author:name`, type the ID of the mod.
+
+4. Select `Add`, or push Enter.
+
+   The panel of the mod shows how much the launcher has, for example
+   `1.2 MiB of 4.0 MiB`, and then the version. The on-off control at the right
+   of the panel is on.
+
+</Steps>
+
+Without a version, the launcher gets the highest version number on the
+platform, but not a version with a hyphen, for example `0.4.0-beta`. For one
+version, type `mirren:lantern@0.3.0`.
+
+If the mod must have a different mod, the panel shows
+`needs mirren:wick, add it`. Add that mod, or turn it on.
+
+If the launcher does not add the mod, it shows the cause below the field:
+
+| Message | Cause |
+|---|---|
+| `Type a mod as author:name, or as author:name@version.` | The text is not in the form `author:name`. |
+| `mirren:lantern is not available. Examine the name and the version.` | The platform does not have this mod or this version. |
+| `Cannot add mirren:lantern. No connection to Ironlark. Try again when you are online.` | The launcher cannot connect to the platform. |
+
+## Host a session with the mods that are on
+
+<Steps>
+
+1. In the left column, select `Play`.
+
+2. Select `Host`.
+
+3. In the list `map`, select the map of the session.
+
+4. Select `Launch host`.
+
+   The button shows the work in progress, for example `Connecting` or
+   `Downloading 2 mods, 40.0 MiB`. To stop, select `Cancel`. Then the window
+   of Ironlark opens, and the button shows `Running`. The session has the mods
+   in the panel `Always on` and each mod that is on.
+
+</Steps>
+
+When a mod with the label `map` is on, its map is in the list `map`.
+
+If the launcher cannot start the session, it shows the cause below the button:
+
+| Message | Cause |
+|---|---|
+| `mirren:lantern 0.3.0 is not available now. Turn it off or update it.` | The platform does not have this version at this time. |
+| `mirren:lantern needs mirren:wick. Add it or turn it on.` | A mod that is on must have a mod that is not on. |
+| `You are offline, and you do not have mirren:lantern. Connect to the internet to download it.` | The launcher cannot connect to the platform, and the files of the mod are not on this machine. |
+
+A session has one gamemode, the mod that sets its rules, and Ironlark always
+has one. If the window of Ironlark closes with no message when the session
+starts, a second gamemode is a possible cause. Turn off the mod that you turned
+on last, and host again.
+
+To connect to a session that a different player hosts, refer to
+[Join a game](/start/join/).
+
+## Turn a mod on or off
+
+<Steps>
+
+1. In the left column, select `Mods`.
+
+2. Select the on-off control at the right of the panel of the mod.
+
+   The next session that you host has the mods that are on.
+
+</Steps>
+
+## Get a higher version of a mod
+
+The launcher looks for higher versions when the `Mods` screen opens, and
+approximately one time in 60 seconds while it is open.
+
+<Steps>
+
+1. In the left column, select `Mods`.
+
+2. On the panel that shows a higher version, for example `0.4.0 available`,
+   select `Update`.
+
+   The panel shows the new version. The mod stays on or off.
+
+</Steps>
+
+## Remove a mod
+
+<Steps>
+
+1. In the left column, select `Mods`.
+
+2. On the panel of the mod, select `Remove`.
+
+   The `Mods` screen does not show the mod. The launcher removes the folder of
+   the mod from your mods folder.
+
+</Steps>
+
+## Put a mod in the mods folder
+
+You can put the folder of a mod, with its file `mod.toml`, in your mods folder:
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">`%APPDATA%\ironlark-launcher\mods\workshop\<author>\<name>\`</TabItem>
+  <TabItem label="Linux">`~/.local/share/ironlark-launcher/mods/workshop/<author>/<name>/`, or under `$XDG_DATA_HOME` when it has a value</TabItem>
+</Tabs>
+
+Its panel shows `added by hand` and no `Update` or `Remove`. To remove it,
+remove its folder.
+
+If the platform does not have the mod, its panel shows `not available now`.
+The session uses the mod from its folder while it is on. After you turn it off,
+you cannot turn it on again. Thus, keep it on while you use it.
+
+Without the panel `Always on`, the list `map` shows the map of such a mod when
+it is on. But the session does not contain the mod.
+
+## Set a limit for the files of mods
+
+The launcher keeps one copy of each file that it gets for Ironlark and for
+mods, in this folder:
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">`%LOCALAPPDATA%\ironlark-launcher\`</TabItem>
+  <TabItem label="Linux">`~/.cache/ironlark-launcher/`, or under `$XDG_CACHE_HOME` when it has a value</TabItem>
+</Tabs>
+
+<Steps>
+
+1. In the left column, select `Settings`.
+
+2. In the panel `Downloaded mods`, type a number from 1 to 1024 in `Limit`, then select `Set`.
+
+   Above this number of GiB, the launcher removes first the mod version that it
+   did not use for the longest time. It keeps the files of Ironlark and of the
+   mods in your mods folder and in the panel `Always on`. The default limit is
+   10 GiB.
+
+</Steps>
+
+You can remove the folder when the launcher and Ironlark are closed. The
+launcher then gets the files again. Until it does, you cannot host without a
+connection.
+
+To make mods, refer to [For mod authors](/modding/).

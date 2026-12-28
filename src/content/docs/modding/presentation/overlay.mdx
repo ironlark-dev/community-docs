@@ -1,0 +1,168 @@
+---
+title: "Show text on screen"
+description: "Make a mod that shows the number of players in the session on the screen of each player."
+kind: how-to
+area: modding
+sidebar:
+  order: 20
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+The client half of a mod shows a text on the screen of its machine with the
+function `ui::set_overlay_text`. The client half is the part of the code of a
+mod that operates on the machine of each player and of the host. The host is
+the machine that starts the session (refer to
+[When mod code runs](/modding/lifecycle/)).
+
+On this page you make the mod `mirren:headcount`. Its client half shows the
+number of players in the session, and changes the text when a player comes or
+goes.
+
+## Before you start
+
+Make a mod and load it in a session one time (refer to
+[Make your first mod](/modding/first-mod/)).
+
+## Show the number of players
+
+<Steps>
+
+1. Go to the folder where you keep your mods. Make a mod with only a client
+   half:
+
+   ```sh
+   ironlark-cli mod create mirren:headcount --realms client
+   ```
+
+   Replace `mirren` with your author name. At `create mirren/headcount (y/n)`,
+   push the Enter key. The tool makes the folder `mirren/headcount`.
+
+2. Replace all the text of `mirren/headcount/client/src/lib.rs` with this code:
+
+   ```rust
+   //! The client half of `mirren:headcount`.
+
+   // `Context`, `Tick`, `session` and `ui` come from this import.
+   use ironlark::client::prelude::*;
+
+   // The engine starts `on_tick` at each tick.
+   ironlark::client::hooks!(on_tick);
+
+   ironlark::state! {
+       /// The tick of the last read of the list of players.
+       static READ_AT: Tick = Tick::new(0);
+       /// The number of players that the text shows.
+       static SHOWN: Option<usize> = None;
+   }
+
+   async fn on_tick(ctx: Context, _dt: f32) {
+       // Read the list one time in 64 ticks, not at each tick.
+       if ctx.now - READ_AT.get() < 64 {
+           return;
+       }
+       READ_AT.set(ctx.now);
+
+       // `None` until the list of this machine has the player of this machine.
+       if session::local_player().is_none() {
+           return;
+       }
+       // After an error, the next read tries again.
+       let Ok(players) = session::players().await else {
+           return;
+       };
+       let count = players.len();
+
+       // Write the text only when the number changes.
+       if SHOWN.get() == Some(count) {
+           return;
+       }
+       SHOWN.set(Some(count));
+       ui::set_overlay_text(&format!("Players in the session: {count}"));
+   }
+   ```
+
+   | Code | Function |
+   |---|---|
+   | `hooks!(on_tick)` | The engine starts `on_tick` at each tick. A tick is one step of the time of the world, 64 in each second. |
+   | `ironlark::state!` | Keeps the two values from one start of `on_tick` to the next start. |
+   | `ctx.now` | The number of the tick of this start. |
+   | `session::local_player()` | The player of this machine, or `None` until the list of this machine has that player (refer to [local-player](/reference/local-player/)). |
+   | `session::players()` | The list of players of the session on this machine (refer to [session](/reference/session/)). |
+   | `ui::set_overlay_text` | Replaces the text of this mod on the screen of this machine. |
+
+   On each machine, the engine starts `on_tick` of this mod not more than 64
+   times in each second. In one start in 64 ticks, the code makes two calls to
+   the engine on that machine, and no message goes to a different machine. In the
+   other starts, the code compares two numbers and makes no call to the engine.
+
+3. Go into the folder of the mod and make the client half:
+
+   ```sh
+   cd mirren/headcount
+   ironlark-cli mod build
+   ```
+
+   The tool writes `headcount_client.wasm` in the folder of `mod.toml`.
+
+4. Examine the mod:
+
+   ```sh
+   ironlark-cli mod check
+   ```
+
+   When the mod has no defect, the tool shows `mirren:headcount is ready` at
+   the end.
+
+5. Put a copy of `mod.toml` and `headcount_client.wasm` into
+   `assets/workshop/mirren/headcount` in the folder of `ironlark-game`.
+
+6. If `config/server.toml` in the folder of `ironlark-game` has the list
+   `mods`, add `"mirren:headcount"` to it.
+
+7. Start a session from a command line, with the command that you used for
+   your first mod.
+
+8. Look at the top right corner of the window. The engine shows the text of
+   the mod there:
+
+   ```text
+   Players in the session: 1
+   ```
+
+   When a second player comes into the session, the other machines show
+   `Players in the session: 2` in approximately one second. The machine of the
+   second player shows `Players in the session: 2` as its first text.
+
+   The file `logs/host.log`, in the folder where you start `ironlark-game`, has
+   a `DEBUG` line with this message (refer to
+   [Problems with a mod](/modding/troubleshooting/)):
+
+   ```text
+   mod overlay: 'mirren:headcount' wrote 'Players in the session: 1'
+   ```
+
+</Steps>
+
+## Rules for the text
+
+- The text shows only on the machine where the client half makes the call.
+- The engine keeps the first 128 Rust `char` values of a text.
+- Each call sets the text again, also when the text does not change. Thus call
+  `ui::set_overlay_text` only when the text changes.
+- No declaration in `mod.toml` is necessary for `ui::set_overlay_text`.
+
+For the panel, the sequence of the texts of different mods, and the conditions
+that remove a text, refer to [ui](/reference/ui/).
+
+## Show a value from the server half
+
+The server half is the part of the code of a mod that operates only on the
+host. A value that only the server half knows comes to the client half with a
+signal or a request (refer to
+[Send and get signals](/modding/messaging/signals/) and
+[Send requests to server code](/modding/messaging/requests/)). A signal
+that the server half sends in `on_join` of a player can come to the
+machine of that player before its client half starts. Then that client half
+does not get the signal. Thus the client half gets the first value with a
+request in `init`.

@@ -1,0 +1,256 @@
+---
+title: "React when entities touch"
+description: "Know in the server half of a mod when an item of the world touches an entity of the mod."
+kind: how-to
+area: modding
+sidebar:
+  order: 7
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A touch is a contact between the collider of an entity and a different item. The collider is the shape with which the engine finds touches. The host is the machine that operates the session. If the archetype of the entity has `contact = true`, the host starts the function `on_contact` at the start and at the stop of each touch. The function is in the server half of the mod that declares the archetype. The server half is the part of a mod that operates on the host.
+
+An archetype is a type of entity that a mod declares in its `mod.toml` file.
+
+Before you start, you must have:
+
+- The command-line tool `ironlark-cli` (refer to [Install ironlark-cli](/modding/cli/)).
+- The tools of Rust, with `wasm32-wasip2` (refer to [Make your first mod](/modding/first-mod/#before-you-start)).
+- A session in which you can load a mod (refer to [Make your first mod](/modding/first-mod/)).
+
+## Make an area that changes its color
+
+The mod `mirren:zones` puts an area 4 m from the first point where the engine can put the body of a player. A body is an entity that the engine moves on the ground, or that a player controls (refer to [entity](/reference/entity/)). Bodies go through the area. The color of the area is `GREEN` while a player controls a body in it.
+
+<Steps>
+
+1. In the folder where you keep your mods, make the mod with only a server half:
+
+   ```sh
+   ironlark-cli mod create mirren:zones --realms server
+   ```
+
+2. When the tool shows `create mirren/zones (y/n)`, push the Enter key.
+
+3. Replace the text of `mirren/zones/mod.toml` with this text:
+
+   ```toml
+   [mod]
+   version = "0.1.0"
+
+   [[declares.archetype]]
+   id = "zone"
+   shape = { kind = "box", size = [3.0, 2.0, 3.0] }
+   material.color = "#808080"
+   contact = true
+   solid = false
+   ```
+
+   | Key | Effect |
+   |---|---|
+   | `[[declares.archetype]]` | The archetype `zone`, a `box` of 3 m by 2 m by 3 m. |
+   | `contact = true` | The touches on each entity of `zone` start `on_contact` of this mod. |
+   | `solid = false` | Bodies go through each entity of `zone`. |
+
+4. Replace the text of `mirren/zones/server/Cargo.toml` with this text:
+
+   ```toml
+   [package]
+   name = "zones-server"
+   version = "0.1.0"
+   edition = "2024"
+
+   [lib]
+   crate-type = ["cdylib"]
+
+   [dependencies]
+   ironlark = "0.3"
+   log = "0.4"
+   ```
+
+5. Replace the text of `mirren/zones/server/src/lib.rs` with this code:
+
+   ```rust
+   // `Context`, `ContactEdge`, `Entity`, `LeaveReason`, `PhysicsObject`, `Player`, `Rgba`,
+   // `SessionId`, `SpawnPoint`, `Vec3` and `map` come from the prelude. `log` comes from `Cargo.toml`.
+   use ironlark::server::prelude::*;
+
+   // The macro reads `../mod.toml` and makes `protocol::archetype::Zone`.
+   mod protocol {
+       ironlark::declares!();
+   }
+
+   const GREEN: Rgba = Rgba {
+       r: 0.1,
+       g: 0.8,
+       b: 0.2,
+       a: 1.0,
+   };
+   const GREY: Rgba = Rgba {
+       r: 0.5,
+       g: 0.5,
+       b: 0.5,
+       a: 1.0,
+   };
+
+   // A player and the body that the player controls.
+   struct Control {
+       player: SessionId,
+       body: Entity,
+   }
+
+   // The mod keeps these values from one function to the next.
+   ironlark::state! {
+       static AREA: Option<Entity> = None;
+       static INSIDE: Vec<Entity> = Vec::new();
+       static CONTROLS: Vec<Control> = Vec::new();
+   }
+
+   ironlark::server::hooks!(init, on_contact, on_control_changed, on_leave);
+
+   // One area 4 m from the first point where the engine can put the body of a player.
+   async fn init() {
+       let Some(point) = map::spawn_points().await.into_iter().next() else {
+           log::warn!("no spawn point, no area");
+           return;
+       };
+       let position = point.position;
+       let at = SpawnPoint {
+           position: Vec3::new(position.x + 4.0, position.y + 1.0, position.z),
+           yaw: 0.0,
+       };
+       match Entity::spawn(protocol::archetype::Zone, at).await {
+           Ok(area) => AREA.set(Some(area)),
+           Err(e) => log::error!("no area: {e}"),
+       }
+   }
+
+   // An entity starts or stops to touch the area. The map does not count.
+   async fn on_contact(
+       _ctx: Context,
+       _area: Entity,
+       other: PhysicsObject,
+       _point: Vec3,
+       edge: ContactEdge,
+   ) {
+       let entity = match other {
+           PhysicsObject::Player { player, body } => {
+               if edge == ContactEdge::Started {
+                   set_control(player, Some(body));
+               }
+               body
+           }
+           PhysicsObject::Entity(entity) => entity,
+           _ => return,
+       };
+       INSIDE.with_borrow_mut(|inside| match edge {
+           ContactEdge::Started => inside.push(entity),
+           ContactEdge::Ended => inside.retain(|item| *item != entity),
+       });
+       show_color().await;
+   }
+
+   // A player controls a different body, or no body.
+   async fn on_control_changed(
+       _ctx: Context,
+       player: Player,
+       _previous: Option<Entity>,
+       current: Option<Entity>,
+   ) {
+       set_control(player.session_id, current);
+       show_color().await;
+   }
+
+   // A player went out of the session. A body that a mod added stays in the world.
+   async fn on_leave(_ctx: Context, player: Player, _reason: LeaveReason) {
+       set_control(player.session_id, None);
+       show_color().await;
+   }
+
+   fn set_control(player: SessionId, body: Option<Entity>) {
+       CONTROLS.with_borrow_mut(|controls| {
+           controls.retain(|control| control.player != player);
+           if let Some(body) = body {
+               controls.push(Control { player, body });
+           }
+       });
+   }
+
+   // `GREEN` while a player controls a body in the area.
+   async fn show_color() {
+       let Some(area) = AREA.get() else {
+           return;
+       };
+       let occupied = INSIDE.with_borrow_mut(|inside| {
+           CONTROLS.with_borrow_mut(|controls| {
+               controls
+                   .iter()
+                   .any(|control| inside.contains(&control.body))
+           })
+       });
+       let color = if occupied { GREEN } else { GREY };
+       if let Err(e) = area.set_base_color(color).await {
+           log::warn!("no color: {e}");
+       }
+   }
+   ```
+
+6. In the folder `mirren/zones`, make the server half:
+
+   ```sh
+   ironlark-cli mod build
+   ```
+
+   The tool writes `zones_server.wasm` in the folder of `mod.toml`.
+
+7. Load the mod in a session (refer to [Load the mod in a session](/modding/first-mod/#load-the-mod-in-a-session)).
+
+8. Go into the area, 4 m from the first point where the engine can put a body. Its color changes to `GREEN`.
+
+9. Go out of the area. Its color changes to `GREY`.
+
+</Steps>
+
+Each machine of the session gets the new color. The mod keeps the entities in the area and the body of each player. Thus the color is correct in two conditions. A player goes out of the session while the body is in the area. A player gets the control of a body that is in the area.
+
+## The conditions that the host examines
+
+| Keys of the archetype | Bodies | Start of a touch | Stop of a touch |
+|---|---|---|---|
+| `contact = true`, with no `solid` | Cannot go through the entity. | A body moves into the entity or stays on it. | The body and the entity do not touch. |
+| `contact = true` and `solid = false` | Go through the entity. | A body goes into the entity. | The body goes out of the entity. |
+
+- The engine adds 0.06 m around the collider of an entity with `contact = true`. Thus a body of usual height that stays on a solid entity keeps its touch.
+- An entity that bodies go through must have a `shape`. With a `model` and no `shape`, the colliders are only the surfaces of the model. A body that is fully in the model touches no collider.
+- Only the host finds touches. The touch starts `on_contact` of the mod that declares the archetype, also when a different mod added the entity.
+- Each pair of an entity and an item that touches it gives one start and one stop, also when the entity has many colliders. Two colliders of one entity give no touch.
+- When two entities with `contact = true` touch, `on_contact` of the mod of each archetype starts.
+- When the item that touches goes out of the world, its touch stops. When the entity of the mod goes out of the world, `on_contact` does not start for the stop.
+- For the items in a shape at one time, refer to [Find ground and entities](/modding/world/spatial/).
+- All keys of an archetype are on the manifest page (refer to [`[[declares.archetype]]`](/modding/mod/manifest/#declaresarchetype)).
+
+## The values that the function gets
+
+```rust
+async fn on_contact(ctx: Context, entity: Entity, other: PhysicsObject, point: Vec3, edge: ContactEdge)
+```
+
+| Value | Meaning |
+|---|---|
+| `entity` | The entity of this mod that the item touches. |
+| `other` | The item that touches the entity, a `PhysicsObject` (refer to the list after this table). |
+| `point` | The deepest point of the touch, in the world. With no such point, for example at the stop of a touch, the position of `other`. If `other` is not in the world, the position of `entity`. |
+| `edge` | `ContactEdge::Started` at the start of the touch, `ContactEdge::Ended` at the stop. |
+
+- `PhysicsObject::Player { player, body }`: a body that a player controls, and that player.
+- `PhysicsObject::Entity(entity)`: a different entity, also a body that no player controls.
+- `PhysicsObject::MapGeometry`: the map. An entity that is on the map touches the map.
+- The type can get more values. A `match` on it must have the arm `_`.
+- At the stop, `other` has the same value as at the start, also when a different player controls the body then.
+- At load, the host writes a message with `heard:` and `silent:` for the server half. `on_contact (not implemented)`: `hooks!` does not name it. `on_contact (no archetype declares contact)`: no archetype of the mod has `contact = true`.
+- Uses and touches wait for the server half in one queue of 64. The queue can be full when the stop of a touch comes and the start of that touch waits. Then the host removes the start and does not add the stop. In other conditions, the host removes the start and the stop of one touch, or the newest use, and adds the item that comes. If it can remove no touch and no use, an error of the server half occurs. After the first error, the engine loads a new instance one time, and after the second error the half is out of the session (refer to [Rules for all hooks](/reference/server-api/#rules-for-all-hooks)).
+
+## The body of the player after a touch
+
+A touch by a body that a player controls lets the mod change that body. Each start and each stop gives 16 ticks from when `on_contact` starts (refer to [Who can change entities](/modding/world/ownership/#the-acts-of-a-player-that-give-a-time)). If the player controls a different body then, the touch gives no time.

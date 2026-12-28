@@ -1,6 +1,6 @@
 ---
 title: "Ironlark"
-description: "How Ironlark works, and how to run it, build on it and extend it."
+description: "Gives the first page for a player, a host and a mod author of Ironlark, and the sections of the documentation."
 template: splash
 head:
   - tag: title
@@ -15,7 +15,7 @@ hero:
       link: /start/
       icon: right-arrow
       variant: primary
-    - text: Write your first mod
+    - text: Make your first mod
       link: /modding/first-mod/
       icon: rocket
       variant: minimal
@@ -23,73 +23,47 @@ hero:
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## A whole server half
-
-<div class="split">
-
-```rust
-use ironlark::server::prelude::*;
-
-// Mints `archetype::Sign` from the row declared in mod.toml.
-ironlark::declares!("../mod.toml");
-
-struct Guestbook;
-
-impl ServerMod for Guestbook {
-    async fn on_join(_ctx: Context, player: Player) {
-        let signed = session::participants().await.len() as f32;
-        let at = SpawnPoint {
-            position: Vec3::new(1.5 * signed, 2.0, 0.0),
-            yaw: 0.0,
-        };
-        if let Ok(sign) = Entity::spawn(archetype::Sign, at).await {
-            let _ = sign.set_label(&format!("{player}")).await;
-        }
-    }
-}
-
-ironlark::export_server!(Guestbook);
-```
-
-<div>
-
-A player joins. A sign appears in the world with their number on it, and
-every player in the session sees it. The signs stand in a row, so the row
-shows who joined and in what order.
-
-[What a mod is](/modding/) — [every function the host offers one](/reference/)
-
-</div>
-
-</div>
-
-## The first hour
+## Start as a player
 
 <CardGrid>
-  <LinkCard title="Install and run" href="/start/install/"
-    description="Get a build, log in, and know where the game puts things." />
-  <LinkCard title="Run a server" href="/start/run-a-server/"
-    description="Host a session and have somebody join it. No port to forward." />
-  <LinkCard title="Your first mod" href="/modding/first-mod/"
-    description="From an empty directory to a marker standing in the world." />
+  <LinkCard title="Install Ironlark" href="/start/install/"
+    description="You get the launcher from the site with your account, and the launcher installs Ironlark and starts it." />
 </CardGrid>
 
-## Before you plan anything large
+## Start as a host
 
 <CardGrid>
-  <LinkCard title="The boundary today" href="/boundary/"
-    description="What the engine cannot do yet, and the shape that works instead." />
+  <LinkCard title="Host a game" href="/start/run-a-server/"
+    description="Start a session on your machine from the launcher, and give a second player the text to connect." />
+</CardGrid>
+
+## Start as a mod author
+
+<CardGrid>
+  <LinkCard title="Make your first mod" href="/modding/first-mod/"
+    description="Make a mod in Rust that writes a line to the session log when a player comes into the session." />
+</CardGrid>
+
+## The sections
+
+<CardGrid>
+  <LinkCard title="For players" href="/start/"
+    description="Gives the pages that a new player reads to get Ironlark, host a session and connect to the session of a host." />
+  <LinkCard title="For hosts" href="/server/"
+    description="Gives the pages for the host of a session: its mods, its configuration file and the cause when a player cannot connect." />
+  <LinkCard title="For mod authors" href="/modding/"
+    description="Find the page for each task when you make a mod." />
+  <LinkCard title="Reference" href="/reference/"
+    description="Gives the pages about the two programs, the configuration file of a player, the engine components and each interface of the contract." />
+</CardGrid>
+
+## The project
+
+<CardGrid>
+  <LinkCard title="Glossary" href="/glossary/"
+    description="Gives the meaning of each word that has a special meaning in the Ironlark documentation." />
+  <LinkCard title="What Ironlark does not do" href="/boundary/"
+    description="Gives each task that Ironlark does not do for a mod author, a host or a player, and a different task for each." />
   <LinkCard title="Roadmap" href="/roadmap/"
-    description="Shipped, committed, intended. No dates." />
-</CardGrid>
-
-## The areas
-
-<CardGrid>
-  <LinkCard title="Modding" href="/modding/"
-    description="What a mod is, its two halves, and every page about making one." />
-  <LinkCard title="Running a server" href="/server/"
-    description="Choose what a session runs, grant authority, and work out why somebody cannot join." />
-  <LinkCard title="Interface reference" href="/reference/"
-    description="Every function the host offers a mod, and every one a mod must export." />
+    description="Gives the items that a release does, the items that the persons who make Ironlark will make, and the items they only want to make." />
 </CardGrid>
