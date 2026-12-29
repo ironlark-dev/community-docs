@@ -35,11 +35,11 @@ the host (refer to [Mods of the host](#mods-of-the-host)).
 
    The page `https://ironlark.net/workshop` opens.
 
-4. On the page of the mod, find the ID in the field `Add in the launcher`.
+4. On the page of the mod, select `Copy id for the launcher`.
 
    The ID has the form `author:name`, for example `mirren:lantern`.
 
-5. In the launcher, put the ID in the field `author:name`.
+5. In the launcher, paste the ID into the field `author:name`.
 
 6. Select `Add`, or push Enter.
 
@@ -76,7 +76,7 @@ If the launcher does not add the mod, it shows the cause below the field:
 </Steps>
 
 When you select `Launch host`, Ironlark uses the mods that are on. A map has
-the label `map` on its panel. Each map that is on is in the list `map` on the
+the label `MAP` on its panel. Each map that is on is in the list `MAP` on the
 `Play` screen.
 
 The panel can show a line about a problem:
@@ -89,7 +89,7 @@ The panel can show a line about a problem:
 | `no longer available` | The Workshop does not give this version. You cannot turn the mod on. If the panel shows `Update`, select it. |
 | `its folder is missing` | The folder of the mod is not on the disk. The mod is off, and you cannot turn it on. |
 
-If Ironlark cannot start, the `Play` screen shows the cause below the button:
+If Ironlark cannot start, the `Play` screen shows the cause above the button:
 
 | Message | Cause |
 |---|---|
@@ -163,7 +163,9 @@ Put the folder in one of these two folders:
 </Tabs>
 
 If you changed `Install location` on the `Install` screen, the folder of
-Ironlark is that folder.
+Ironlark is that folder. If you selected the program of Ironlark with
+`Locate installed game…`, the folder of Ironlark is the folder of that program.
+Then each mod in it shows `added by hand`.
 
 <Steps>
 
@@ -191,8 +193,9 @@ If the launcher cannot use a folder, the `Mods` screen shows the cause:
 
 ## Mods of the host
 
-When you select `Join host`, Ironlark uses the mods of the host, at the
-versions of the host. It does not use your mods that are on.
+When you select `Join host`, the launcher gets the mods of the host, at the
+versions of the host. Ironlark then uses these mods, and not your mods that
+are on.
 
 1. The launcher gets the list of mods of the host. The button shows
    `Getting the mods of the host`.
@@ -207,9 +210,9 @@ The mods that the launcher gets for the host do not go on the `Mods` screen.
 Their files stay on the disk up to the limit (refer to
 [Limit the mod files](#limit-the-mod-files)).
 
-The launcher waits for the list of mods of the host for 10 seconds. If the list
-does not come, Ironlark starts with the mods that come with it and your mods
-that are on.
+If the launcher cannot get the list of mods of the host, or cannot get these
+mods, it continues without them. Ironlark then starts with the mods that come
+with it and your mods that are on.
 
 If the host uses a version that the Workshop does not give, the launcher shows
 `The host uses mirren:echo 0.1.2, and it is not available to download. Ask the host to turn it off, or join a different host.`

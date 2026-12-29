@@ -23,9 +23,11 @@ You must have:
   of the launcher, below the name of the account. Then the host sends the
   value to you.
 
-Before each start, the launcher gets the number of the version of Ironlark
-that it gives. If your version is different, the launcher installs that
-version first.
+Before each start, the launcher gets the number of the version that Ironlark
+gives. If your version is different, the launcher installs that
+version first. If the launcher cannot get the number, Ironlark starts with the
+version that you have. If you selected the program of Ironlark with
+`Locate installed game…`, the launcher does not do this check.
 
 ## Connect to a host
 
@@ -46,18 +48,28 @@ version first.
 
 5. Look at the window of Ironlark.
 
-   The window opens, and the button shows `Running` while the window is open.
+   It shows `Establishing connection...` and then `Synchronizing...`. Then a
+   panel shows at the top left. When you are in the world of the host, the
+   first line of the panel is:
+
+   ```text
+   Ironlark - CLIENT - READY
+   ```
 
 </Steps>
+
+`READY` shows when you have a body to control in the world. Before that, the
+line ends with `CONNECTING...`. While the window of Ironlark is open, the
+button of the launcher shows `Running`.
 
 If Ironlark is not on your machine, the button shows `Download & verify`.
 Select it to install Ironlark first.
 
 ## Mods of the host
 
-Ironlark uses the mods of the host, at the versions of the host. The launcher
-gets each mod that you do not have. For each step, the time that the launcher
-waits and each message, refer to
+The launcher gets the mods of the host that you do not have, and Ironlark
+uses the mods of the host. If the launcher cannot get them, Ironlark starts
+with your mods. For each step and each message, refer to
 [Mods of the host](/start/mods/#mods-of-the-host).
 
 ## When you cannot connect
@@ -69,10 +81,16 @@ to the host is on a different page also (refer to
 
 You can correct these causes on your machine:
 
-| Message below the field `HOST` | Correction |
-|---|---|
-| `Paste the host identity to join.` | Paste the "host identity" into the field. |
-| `This is not a host identity. The host gets it with Copy host identity.` | Get the value from the host again, and paste all of it. |
+| Message | Where it shows | Correction |
+|---|---|---|
+| `Paste the host identity to join.` | Below the field `HOST` | Paste the "host identity" into the field. |
+| `This is not a host identity. The host gets it with Copy host identity.` | Below the field `HOST` | Get the value from the host again, and paste all of it. |
+| `Establishing connection...` does not stop | In the window of Ironlark | Close the window of Ironlark. Make sure that the host is in the world, and that you have the correct "host identity". Then select `Join host` again. |
+| `this session runs content this install does not have: ...` | In the window of Ironlark | The launcher did not get the mods of the host. Close the window of Ironlark and select `Join host` again. |
+| `this server speaks protocol 2.0, you speak 1.0. Update whichever of the two is older` | In the window of Ironlark | Close the window of Ironlark. Tell the host to close Ironlark and to select `Launch host` again. Then select `Join host` again. |
 
 The launcher examines only the form of the value. It does not examine that
 the person hosts at this time.
+
+The window of Ironlark shows its message in its menu, below the line
+`Multiplayer Menu`.
